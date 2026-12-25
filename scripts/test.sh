@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# Dedicated ephemeral database: never resets the application database.
+docker compose exec -T postgres dropdb --if-exists -U wb manager_wb_test
+docker compose exec -T postgres createdb -U wb manager_wb_test
+docker compose run --rm --no-deps --user root -e DATABASE_URL=postgresql://wb:wb_local_password@postgres:5432/manager_wb_test api npm test
