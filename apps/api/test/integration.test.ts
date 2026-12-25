@@ -34,6 +34,26 @@ describe('API / PostgreSQL integration', () => {
   }, 30000);
   afterAll(async () => {
     vi.restoreAllMocks();
+    if (id) await db.query('DELETE FROM users WHERE id=$1', [id]);
+    await db.query("DELETE FROM products WHERE nm_id='100000004'");
+    const [managerUser] = await db.query(
+      "SELECT id FROM users WHERE email='manager@example.test'",
+    );
+    if (managerUser) {
+      await db.query('DELETE FROM user_module_access WHERE user_id=$1', [
+        managerUser.id,
+      ]);
+      for (const [code, level] of [
+        ['products', 'view'],
+        ['ab_tests', 'edit'],
+        ['card_compare', 'edit'],
+      ])
+        await db.query('INSERT INTO user_module_access VALUES($1,$2,$3)', [
+          managerUser.id,
+          code,
+          level,
+        ]);
+    }
     await app?.close();
     if (db.isInitialized) await db.destroy();
   });
@@ -224,17 +244,29 @@ describe('API / PostgreSQL integration', () => {
     ).toBe(200);
   });
   it('products create, conflict, search, refresh and permissions', async () => {
+    const { WbContentClient } = require('../dist/wb/content.client.js');
+    const fixture = require('../dist/wb/fixtures/card.json');
+    vi.spyOn(app.get(WbContentClient), 'getCardByNmId').mockImplementation(
+      async (nm: string) => {
+        if (nm === '100000004')
+          return { ...fixture, nmID: 100000004, vendorCode: 'POST-ONLY' };
+        throw new (require('../dist/wb/transport.js').WbError)(
+          'WB_NOT_FOUND',
+          'Товар не найден',
+        );
+      },
+    );
     const result = await request('/products', admin, 'POST', {
-      nm_id: '100000003',
+      nm_id: '100000004',
     });
     expect(result.status).toBe(201);
     const pid = result.body.id;
     expect(
-      (await request('/products', admin, 'POST', { nm_id: '100000003' }))
+      (await request('/products', admin, 'POST', { nm_id: '100000004' }))
         .status,
     ).toBe(409);
     expect(
-      (await request('/products?search=MUG-CERAMIC', admin)).body.total,
+      (await request('/products?search=POST-ONLY', admin)).body.total,
     ).toBe(1);
     expect(
       (await request('/products', admin, 'POST', { nm_id: '999' })).status,
@@ -256,7 +288,7 @@ describe('API / PostgreSQL integration', () => {
     const uid = login.body.user.id;
     expect((await request('/products', token)).status).toBe(200);
     expect(
-      (await request('/products', token, 'POST', { nm_id: '100000003' }))
+      (await request('/products', token, 'POST', { nm_id: '100000004' }))
         .status,
     ).toBe(403);
     expect(

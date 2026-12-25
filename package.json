@@ -12,7 +12,8 @@
     "test": "npm run build -w @wb/api && vitest run",
     "dev:api": "npm run dev -w @wb/api",
     "dev:web": "npm run dev -w @wb/web",
-    "extension:build": "node extension/build.mjs"
+    "extension:build": "node extension/build.mjs",
+    "seed": "npm run seed -w @wb/api"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
