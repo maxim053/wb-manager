@@ -1,0 +1,42 @@
+{
+  "cards": [
+    {
+      "nmID": 100000001,
+      "vendorCode": "BAG-CANVAS-01",
+      "title": "Сумка-шоппер из плотного хлопка",
+      "brand": "NORD HOME",
+      "photos": [
+        {
+          "big": "/demo/bag.svg",
+          "c246x328": "/demo/bag.svg"
+        },
+        {
+          "big": "/demo/bag-detail.svg"
+        }
+      ],
+      "description": "Демонстрационная карточка. Данные не получены из WB.",
+      "updatedAt": "2026-01-01T10:00:00Z"
+    },
+    {
+      "nmID": 100000002,
+      "vendorCode": "BOTTLE-STEEL-02",
+      "title": "Термобутылка из нержавеющей стали, 500 мл",
+      "brand": "NORD HOME",
+      "photos": [
+        {
+          "big": "/demo/bottle.svg",
+          "c246x328": "/demo/bottle.svg"
+        },
+        {
+          "big": "/demo/bottle-detail.svg"
+        }
+      ],
+      "description": "Демонстрационная карточка. Данные не получены из WB.",
+      "updatedAt": "2026-01-01T10:00:00Z"
+    }
+  ],
+  "cursor": {
+    "total": 2,
+    "nmID": 100000002
+  }
+}

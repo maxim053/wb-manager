@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async <T,>(path: string, init?: RequestInit): Promise<T> => {
       const token = sessionStorage.getItem('accessToken');
       const r = await fetch(
-        (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api') + path,
+        (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3100/api') + path,
         {
           ...init,
           headers: {

@@ -223,6 +223,54 @@ describe('API / PostgreSQL integration', () => {
       ).status,
     ).toBe(200);
   });
+  it('products create, conflict, search, refresh and permissions', async () => {
+    const result = await request('/products', admin, 'POST', {
+      nm_id: '100000003',
+    });
+    expect(result.status).toBe(201);
+    const pid = result.body.id;
+    expect(
+      (await request('/products', admin, 'POST', { nm_id: '100000003' }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await request('/products?search=MUG-CERAMIC', admin)).body.total,
+    ).toBe(1);
+    expect(
+      (await request('/products', admin, 'POST', { nm_id: '999' })).status,
+    ).toBe(404);
+    await db.query(
+      "UPDATE products SET fetched_at=now()-interval '2 days' WHERE id=$1",
+      [pid],
+    );
+    const refreshed = await request(`/products/${pid}/refresh`, admin, 'POST');
+    expect(refreshed.status).toBe(201);
+    expect(Date.now() - Date.parse(refreshed.body.fetched_at)).toBeLessThan(
+      5000,
+    );
+    const login = await request('/auth/login', undefined, 'POST', {
+      email: 'manager@example.test',
+      password: 'Manager-Dev-Only-2026!',
+    });
+    const token = login.body.accessToken;
+    const uid = login.body.user.id;
+    expect((await request('/products', token)).status).toBe(200);
+    expect(
+      (await request('/products', token, 'POST', { nm_id: '100000003' }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await request(`/products/${pid}/refresh`, token, 'POST')).status,
+    ).toBe(403);
+    await request(`/users/${uid}/access`, admin, 'PUT', {
+      access: [{ module_code: 'products', level: 'edit' }],
+    });
+    expect(
+      (await request(`/products/${pid}/refresh`, token, 'POST')).status,
+    ).toBe(201);
+    await request(`/users/${uid}/access`, admin, 'PUT', { access: [] });
+    expect((await request('/products', token)).status).toBe(403);
+  });
   it('login is limited to 10 attempts per minute per IP', async () => {
     let r;
     for (let i = 0; i < 11; i++)

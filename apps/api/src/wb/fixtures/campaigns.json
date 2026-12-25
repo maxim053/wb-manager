@@ -1,0 +1,16 @@
+{
+  "all": 1,
+  "adverts": [
+    {
+      "type": 9,
+      "status": 9,
+      "count": 1,
+      "advert_list": [
+        {
+          "advertId": 900001,
+          "changeTime": "2026-01-01T10:00:00Z"
+        }
+      ]
+    }
+  ]
+}

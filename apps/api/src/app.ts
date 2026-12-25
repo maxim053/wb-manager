@@ -1,3 +1,4 @@
+import { ProductsModule } from './products/products';
 import {
   BadRequestException,
   Body,
@@ -116,9 +117,6 @@ class BaseController {
     return { message: 'Модуль в разработке' };
   }
   @Get('card-compare') @RequirePermission('card_compare', 'view') compare() {
-    return { message: 'Модуль в разработке' };
-  }
-  @Get('products') @RequirePermission('products', 'view') products() {
     return { message: 'Модуль в разработке' };
   }
 }
@@ -370,6 +368,7 @@ class UsersController {
 }
 @Module({
   imports: [
+    ProductsModule,
     JwtModule.register({
       secret: env.JWT_SECRET,
       signOptions: { expiresIn: env.JWT_TTL_SECONDS, algorithm: 'HS256' },

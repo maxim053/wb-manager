@@ -1,0 +1,17 @@
+{
+  "nmID": 100000003,
+  "vendorCode": "MUG-CERAMIC-03",
+  "title": "Керамическая кружка, 350 мл",
+  "brand": "NORD HOME",
+  "photos": [
+    {
+      "big": "/demo/mug.svg",
+      "c246x328": "/demo/mug.svg"
+    },
+    {
+      "big": "/demo/mug-detail.svg"
+    }
+  ],
+  "description": "Демонстрационная карточка. Данные не получены из WB.",
+  "updatedAt": "2026-01-01T10:00:00Z"
+}

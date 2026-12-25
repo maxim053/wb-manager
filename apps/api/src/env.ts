@@ -14,6 +14,26 @@ export const env = z
     ADMIN_PASSWORD: z.string().min(12).max(128),
     WB_CONTENT_TOKEN: z.string().optional(),
     WB_PROMOTION_TOKEN: z.string().optional(),
+    MOCK_WB: z.enum(['true', 'false']).default('false'),
+    WB_RATE_LIMIT_MS: z.coerce.number().int().min(0).max(3600000).default(200),
+    WB_FULLSTATS_COOLDOWN_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(86400)
+      .default(3600),
+    WB_MEDIA_COOLDOWN_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(86400)
+      .default(1800),
+    WB_REQUEST_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(120000)
+      .default(15000),
     CRON_ENABLED: z.enum(['true', 'false']).default('true'),
   })
   .parse(process.env);

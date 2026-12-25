@@ -1,9 +1,16 @@
+import fixtures from './wb/fixtures/cards.json';
+import { productValues, insertProductSql } from './products/products';
 import { hash, argon2id } from 'argon2';
 import { db } from './data-source';
 import { env } from './env';
 export async function seed() {
   await db.transaction(async (em) => {
     await em.query('SELECT pg_advisory_xact_lock(749210)');
+    for (const card of fixtures.cards)
+      await em.query(
+        insertProductSql + ' ON CONFLICT(nm_id) DO NOTHING',
+        productValues(card),
+      );
     const modules = [
       ['ab_tests', 'A/B-тесты обложек'],
       ['card_compare', 'Сравнение карточек'],
