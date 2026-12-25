@@ -1,3 +1,4 @@
+import { Badge } from './ui';
 export type Product = {
   id: string;
   source: 'wb' | 'manual';
@@ -11,6 +12,8 @@ export type Product = {
 };
 export function Stale({ date }: { date: string | null }) {
   return !date || Date.now() - Date.parse(date) > 86400000 ? (
-    <span className="badge">Данные устарели</span>
+    <Badge tone="warning">
+      {date ? 'Данные устарели' : 'Нет даты обновления'}
+    </Badge>
   ) : null;
 }

@@ -1,4 +1,14 @@
 'use client';
+import {
+  ErrorState,
+  Table,
+  Badge,
+  campaignType,
+  campaignStatus,
+  Pagination,
+  Spinner,
+  Input,
+} from '../../components/ui';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Shell } from '../../components/shell';
@@ -9,7 +19,7 @@ export default function Campaigns() {
   const [items, setItems] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState<number>();
   const [version, setVersion] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -45,7 +55,7 @@ export default function Campaigns() {
       <SyncPanel entity="campaigns" onDone={() => setVersion((v) => v + 1)} />
       <SyncPanel entity="fullstats" />
       <div className="panel" style={{ marginTop: 24 }}>
-        <input
+        <Input
           aria-label="Поиск кампаний"
           value={search}
           placeholder="Название или ID WB"
@@ -54,14 +64,14 @@ export default function Campaigns() {
             setPage(1);
           }}
         />
-        {error && <p role="alert">{error}</p>}
+        {error && <ErrorState message={error} />}
         {loading ? (
-          <p>Загрузка…</p>
+          <Spinner />
         ) : !items.length ? (
           <p>Кампаний нет. Запустите синхронизацию.</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <Table>
               <thead>
                 <tr>
                   <th>Название / WB ID</th>
@@ -80,29 +90,25 @@ export default function Campaigns() {
                       </Link>
                       <small>{c.wb_campaign_id}</small>
                     </td>
-                    <td>{c.type || '—'}</td>
-                    <td>{c.status || '—'}</td>
-                    <td>{c.daily_budget ?? '—'}</td>
+                    <td>{campaignType(c.type)}</td>
+                    <td>
+                      <Badge tone={c.status === '9' ? 'success' : 'neutral'}>
+                        {campaignStatus(c.status)}
+                      </Badge>
+                    </td>
+                    <td>
+                      {c.daily_budget == null
+                        ? '—'
+                        : Number(c.daily_budget).toLocaleString('ru-RU') + ' ₽'}
+                    </td>
                     <td>{c.product_count}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
-        <div className="pagination">
-          <span>Всего: {total}</span>
-          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            ←
-          </button>
-          <span>{page}</span>
-          <button
-            disabled={page * 20 >= total}
-            onClick={() => setPage(page + 1)}
-          >
-            →
-          </button>
-        </div>
+        <Pagination page={page} total={total} limit={20} onChange={setPage} />
       </div>
     </Shell>
   );

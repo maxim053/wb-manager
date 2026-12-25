@@ -1,4 +1,11 @@
 'use client';
+import {
+  ErrorState,
+  Button,
+  Input,
+  Select,
+  Textarea,
+} from '../../../components/ui';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Shell } from '../../../components/shell';
@@ -61,51 +68,47 @@ export default function NewCase() {
         <p>Недостаточно прав для создания</p>
       ) : (
         <form className="panel" onSubmit={submit}>
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
+          {error && <ErrorState message={error} />}
           <div className="form-grid">
             <label>
               Название кейса
-              <input name="name" required maxLength={255} />
+              <Input name="name" required maxLength={255} />
             </label>
             <label>
               Товар
-              <select
+              <Select
                 name="product_id"
                 value={pid}
                 onChange={(e) => setPid(e.target.value)}
               >
-                <option value="">Ввести nm_id вручную</option>
+                <option value="">Ввести артикул WB вручную</option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nm_id} · {p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             {!pid && (
               <label>
-                nm_id
-                <input name="nm_id" required pattern="[1-9][0-9]{0,31}" />
+                Артикул WB
+                <Input name="nm_id" required pattern="[1-9][0-9]{0,31}" />
               </label>
             )}
             <label>
               Юрлицо
-              <input name="legal_entity" maxLength={255} />
+              <Input name="legal_entity" maxLength={255} />
             </label>
             <label>
               Цель
-              <textarea name="goal" maxLength={20000} />
+              <Textarea name="goal" maxLength={20000} />
             </label>
             <label>
-              Период A с<input type="date" name="period_a_from" />
+              Период A с<Input type="date" name="period_a_from" />
             </label>
             <label>
               Период A по
-              <input type="date" name="period_a_to" />
+              <Input type="date" name="period_a_to" />
             </label>
           </div>
           <h2>Конкуренты</h2>
@@ -113,7 +116,7 @@ export default function NewCase() {
             <div className="form-grid" key={i}>
               <label>
                 Артикул конкурента
-                <input
+                <Input
                   required
                   pattern="[1-9][0-9]{0,31}"
                   value={c.nm_id}
@@ -128,7 +131,7 @@ export default function NewCase() {
               </label>
               <label>
                 Название
-                <input
+                <Input
                   value={c.name}
                   onChange={(e) =>
                     setCompetitors((a) =>
@@ -141,7 +144,7 @@ export default function NewCase() {
               </label>
               <label>
                 Тип
-                <select
+                <Select
                   value={c.kind}
                   onChange={(e) =>
                     setCompetitors((a) =>
@@ -153,19 +156,19 @@ export default function NewCase() {
                 >
                   <option value="direct">Прямой</option>
                   <option value="indirect">Косвенный</option>
-                </select>
+                </Select>
               </label>
-              <button
+              <Button
                 type="button"
                 onClick={() =>
                   setCompetitors((a) => a.filter((_, j) => i !== j))
                 }
               >
                 Убрать
-              </button>
+              </Button>
             </div>
           ))}
-          <button
+          <Button
             type="button"
             onClick={() =>
               setCompetitors((a) => [
@@ -175,8 +178,8 @@ export default function NewCase() {
             }
           >
             Добавить конкурента
-          </button>{' '}
-          <button disabled={busy}>{busy ? 'Создание…' : 'Создать кейс'}</button>
+          </Button>{' '}
+          <Button disabled={busy}>{busy ? 'Создание…' : 'Создать кейс'}</Button>
         </form>
       )}
     </Shell>

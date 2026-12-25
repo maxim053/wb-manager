@@ -1,4 +1,5 @@
 'use client';
+import { StatusBadge } from './ui';
 import { useEffect, useState } from 'react';
 import { useAuth } from './auth';
 export const statusNames: Record<string, string> = {
@@ -82,7 +83,7 @@ export function Calculation({ calc }: { calc: any }) {
   return (
     <section className="panel">
       <h2>CTR и интервалы Уилсона</h2>
-      <span className="badge">{statusNames[calc.status]}</span>
+      <StatusBadge status={calc.status} />
       <p>{calc.reason}</p>
       {calc.variants.map((v: any) => (
         <div key={v.id} style={{ margin: '18px 0' }}>
@@ -100,7 +101,7 @@ export function Calculation({ calc }: { calc: any }) {
               aria-label={`Интервал ${v.label}`}
               style={{
                 height: 12,
-                background: '#e9eff2',
+                background: '#ece7f7',
                 position: 'relative',
                 marginTop: 8,
               }}
@@ -109,7 +110,7 @@ export function Calculation({ calc }: { calc: any }) {
                 style={{
                   position: 'absolute',
                   height: 12,
-                  background: '#168d9d',
+                  background: 'var(--accent-2)',
                   left: v.ci_low + '%',
                   width: Math.max(0.3, v.ci_high - v.ci_low) + '%',
                 }}

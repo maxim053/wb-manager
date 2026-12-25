@@ -1,4 +1,5 @@
 'use client';
+import { ErrorState, Button, Input, Select } from '../../../components/ui';
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -133,11 +134,7 @@ export default function NewTest() {
         <p>Недостаточно прав для создания</p>
       ) : (
         <form className="panel" onSubmit={submit}>
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
+          {error && <ErrorState message={error} />}
           {created ? (
             <p>
               Черновик создан. Если загрузка прервалась, продолжите в{' '}
@@ -148,7 +145,7 @@ export default function NewTest() {
               <div className="form-grid">
                 <label>
                   Товар
-                  <select
+                  <Select
                     name="product_id"
                     key={campaignId + String(linked === null)}
                     required
@@ -160,11 +157,11 @@ export default function NewTest() {
                         {p.nm_id} · {p.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <label>
                   Кампания
-                  <select
+                  <Select
                     name="campaign_id"
                     required
                     value={campaignId}
@@ -176,27 +173,27 @@ export default function NewTest() {
                         {c.wb_campaign_id} · {c.name || 'Без названия'}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {!campaigns.length && (
                     <Link href="/campaigns">Синхронизируйте кампании →</Link>
                   )}
                 </label>
                 <label>
                   Название
-                  <input name="name" required maxLength={255} />
+                  <Input name="name" required maxLength={255} />
                 </label>
                 <label>
                   Гипотеза
-                  <input name="hypothesis" maxLength={10000} />
+                  <Input name="hypothesis" maxLength={10000} />
                 </label>
                 <label>
                   Стратегия
-                  <select name="strategy">
+                  <Select name="strategy">
                     <option value="daily">
                       Последовательное сравнение по дням
                     </option>
                     <option value="impressions">По квотам показов</option>
-                  </select>
+                  </Select>
                 </label>
                 {[
                   ['control_hours', 'Интервал снимков, часы', '1'],
@@ -207,7 +204,7 @@ export default function NewTest() {
                 ].map(([key, title, value]) => (
                   <label key={key}>
                     {title}
-                    <input
+                    <Input
                       type="number"
                       step={
                         key.includes('wilson') || key.includes('threshold')
@@ -233,7 +230,7 @@ export default function NewTest() {
                 <div className="panel" key={i}>
                   <label>
                     Подпись {i + 1}
-                    <input
+                    <Input
                       required
                       maxLength={64}
                       value={v.label}
@@ -248,7 +245,7 @@ export default function NewTest() {
                   </label>
                   <label>
                     Изображение PNG/JPEG/WebP, до 10 МБ
-                    <input
+                    <Input
                       aria-label={`Изображение ${i + 1}`}
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -267,7 +264,7 @@ export default function NewTest() {
                   <FilePreview file={v.file} />
                   <label>
                     Или HTTPS URL
-                    <input
+                    <Input
                       type="url"
                       value={v.url}
                       onChange={(e) =>
@@ -281,7 +278,7 @@ export default function NewTest() {
                   </label>
                 </div>
               ))}
-              <button
+              <Button
                 type="button"
                 className="quiet"
                 disabled={variants.length >= 20}
@@ -293,10 +290,10 @@ export default function NewTest() {
                 }
               >
                 + Вариант
-              </button>{' '}
-              <button disabled={busy}>
+              </Button>{' '}
+              <Button disabled={busy}>
                 {busy ? 'Создание…' : 'Создать черновик'}
-              </button>
+              </Button>
             </>
           )}
         </form>

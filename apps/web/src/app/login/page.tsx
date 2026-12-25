@@ -1,4 +1,5 @@
 'use client';
+import { ErrorState, Button, Input } from '../../components/ui';
 import { useState, FormEvent } from 'react';
 import { useAuth } from '../../components/auth';
 export default function Login() {
@@ -20,29 +21,14 @@ export default function Login() {
   }
   return (
     <div className="login">
-      <div className="login-intro">
-        <div className="brand">
-          м<span>в</span>
-        </div>
-        <p className="eyebrow">МЕНЕДЖЕР ВБ</p>
-        <h1>
-          Одна команда.
-          <br />
-          Одно пространство.
-        </h1>
-        <p>
-          Управляйте доступами и работайте с инструментами
-          <br />
-          для вашего бизнеса на Wildberries.
-        </p>
-      </div>
       <form className="login-form" onSubmit={submit}>
-        <p className="eyebrow">С ВОЗВРАЩЕНИЕМ</p>
+        <span className="brand-mark">МВ</span>
+        <p className="eyebrow">МЕНЕДЖЕР ВБ</p>
         <h1>Вход в систему</h1>
         <p className="subtitle">Используйте вашу рабочую учётную запись.</p>
         <label>
           Email
-          <input
+          <Input
             name="email"
             type="email"
             autoComplete="username"
@@ -52,21 +38,17 @@ export default function Login() {
         </label>
         <label>
           Пароль
-          <input
+          <Input
             name="password"
             type="password"
             autoComplete="current-password"
             required
           />
         </label>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button disabled={busy}>
+        {error && <ErrorState message={error} />}
+        <Button disabled={busy}>
           {busy ? 'Входим…' : 'Войти в пространство →'}
-        </button>
+        </Button>
         <small>Нет доступа? Обратитесь к администратору.</small>
       </form>
     </div>

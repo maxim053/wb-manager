@@ -1,4 +1,5 @@
 'use client';
+import { Button, Input } from '../../../components/ui';
 import { FormEvent, useState } from 'react';
 import { Shell } from '../../../components/shell';
 import { useAuth } from '../../../components/auth';
@@ -38,11 +39,11 @@ export default function Profile() {
             <h2>Личные данные</h2>
             <label>
               Email
-              <input value={user.email} disabled />
+              <Input value={user.email} disabled />
             </label>
             <label>
               Имя
-              <input
+              <Input
                 name="name"
                 defaultValue={user.name}
                 required
@@ -51,19 +52,19 @@ export default function Profile() {
             </label>
             <label>
               Должность
-              <input
+              <Input
                 name="position"
                 defaultValue={user.position || ''}
                 maxLength={255}
               />
             </label>
-            <button disabled={busy}>Сохранить профиль</button>
+            <Button disabled={busy}>Сохранить профиль</Button>
           </form>
           <form className="panel" onSubmit={(e) => void save(e, true)}>
             <h2>Смена пароля</h2>
             <label>
               Текущий пароль
-              <input
+              <Input
                 name="currentPassword"
                 type="password"
                 autoComplete="current-password"
@@ -72,7 +73,7 @@ export default function Profile() {
             </label>
             <label>
               Новый пароль
-              <input
+              <Input
                 name="newPassword"
                 type="password"
                 minLength={12}
@@ -82,7 +83,7 @@ export default function Profile() {
               />
             </label>
             <p>Минимум 12 символов. После смены пароля войдите снова.</p>
-            <button disabled={busy}>Изменить пароль</button>
+            <Button disabled={busy}>Изменить пароль</Button>
           </form>
         </div>
       )}

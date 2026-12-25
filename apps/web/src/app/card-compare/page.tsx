@@ -1,4 +1,14 @@
 'use client';
+import {
+  ErrorState,
+  Table,
+  FilterBar,
+  Pagination,
+  Spinner,
+  StatusBadge,
+  Input,
+  Select,
+} from '../../components/ui';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Shell } from '../../components/shell';
@@ -42,40 +52,40 @@ export default function Compare() {
         )}
       </div>
       <div className="panel">
-        <label>
-          Поиск
-          <input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Название или артикул"
-          />
-        </label>
-        <label>
-          Статус
-          <select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Все статусы</option>
-            {Object.entries(statusLabels).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FilterBar>
+          <label>
+            Поиск
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Название или артикул"
+            />
+          </label>
+          <label>
+            Статус
+            <Select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Все статусы</option>
+              {Object.entries(statusLabels).map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </FilterBar>
         {error ? (
-          <p role="alert" className="error">
-            {error}
-          </p>
+          <ErrorState message={error} />
         ) : !data ? (
-          <p>Загрузка…</p>
+          <Spinner />
         ) : !data.items.length ? (
           <div className="empty">
             <h2>Кейсов пока нет</h2>
@@ -83,7 +93,7 @@ export default function Compare() {
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <Table>
               <thead>
                 <tr>
                   <th>Кейс</th>
@@ -107,7 +117,7 @@ export default function Compare() {
                     </td>
                     <td>{c.legal_entity || '—'}</td>
                     <td>
-                      <span className="badge">{statusLabels[c.status]}</span>
+                      <StatusBadge status={c.status} />
                     </td>
                     <td>
                       {c.period_a_from?.slice(0, 10) || '—'} —{' '}
@@ -120,23 +130,15 @@ export default function Compare() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
-        <div className="pagination">
-          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            ←
-          </button>
-          <span>
-            Страница {page} · Всего {data?.total ?? 0}
-          </span>
-          <button
-            disabled={!data || page * 20 >= data.total}
-            onClick={() => setPage(page + 1)}
-          >
-            →
-          </button>
-        </div>
+        <Pagination
+          page={page}
+          total={data?.total}
+          limit={20}
+          onChange={setPage}
+        />
       </div>
     </Shell>
   );

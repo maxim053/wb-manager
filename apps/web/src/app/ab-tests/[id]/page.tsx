@@ -1,11 +1,18 @@
 'use client';
+import {
+  ErrorState,
+  Table,
+  Spinner,
+  StatusBadge,
+  Button,
+  Input,
+} from '../../../components/ui';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Shell } from '../../../components/shell';
 import {
   useAbAccess,
-  statusNames,
   strategyName,
   VariantImage,
   Calculation,
@@ -64,27 +71,22 @@ export default function Detail() {
   return (
     <Shell module="ab_tests">
       <Link href="/ab-tests">← Все тесты</Link>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <ErrorState message={error} />}
       {message && (
         <p role="status" className="notice">
           {message}
         </p>
       )}
       {!t && !error ? (
-        <p>Загрузка…</p>
+        <Spinner />
       ) : (
         t && (
           <>
             <h1>{t.name}</h1>
             <p>
-              {t.nm_id} · {t.product_name} · Кампания{' '}
-              {t.wb_campaign_id || t.campaign_id}
+              {t.nm_id} · {t.product_name} · Кампания {t.wb_campaign_id || '—'}
             </p>
-            <span className="badge">{statusNames[t.status]}</span>
+            <StatusBadge status={t.status} />
             <p>
               {strategyName(t.strategy)} · {t.start_date || '—'} —{' '}
               {t.end_date || '—'}
@@ -92,7 +94,11 @@ export default function Detail() {
             <p>{t.hypothesis}</p>
             <div className="notice">
               {t.notes.map((note: string) => (
-                <p key={note}>{note}</p>
+                <p key={note}>
+                  {note
+                    .replaceAll('min_impressions', 'минимум показов')
+                    .replaceAll('MOCK', 'демо-режима')}
+                </p>
               ))}
               {t.meta.error && <p className="error">{t.meta.error}</p>}
             </div>
@@ -107,43 +113,43 @@ export default function Detail() {
                 }}
               >
                 {t.status === 'draft' && (
-                  <button disabled={busy} onClick={() => void action('start')}>
+                  <Button disabled={busy} onClick={() => void action('start')}>
                     Запустить
-                  </button>
+                  </Button>
                 )}
                 {t.status === 'paused' && (
-                  <button disabled={busy} onClick={() => void action('resume')}>
+                  <Button disabled={busy} onClick={() => void action('resume')}>
                     Возобновить
-                  </button>
+                  </Button>
                 )}
                 {t.status === 'running' && (
                   <>
-                    <button
+                    <Button
                       disabled={busy}
                       onClick={() => void action('pause')}
                     >
                       Пауза
-                    </button>
-                    <button disabled={busy} onClick={() => void action('tick')}>
-                      Снять статистику (tick)
-                    </button>
+                    </Button>
+                    <Button disabled={busy} onClick={() => void action('tick')}>
+                      Снять статистику
+                    </Button>
                   </>
                 )}
                 {['running', 'paused'].includes(t.status) && (
                   <>
                     <label>
                       Вывод
-                      <input
+                      <Input
                         value={conclusion}
                         onChange={(e) => setConclusion(e.target.value)}
                       />
                     </label>
-                    <button
+                    <Button
                       disabled={busy}
                       onClick={() => void action('complete')}
                     >
                       Завершить
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -156,11 +162,11 @@ export default function Detail() {
                     {v.label}{' '}
                     {t.meta.active_variant_id === v.id ? '· активный' : ''}
                   </h3>
-                  <span className="badge">{statusNames[v.upload_status]}</span>
+                  <StatusBadge status={v.upload_status} />
                   {edit && t.status === 'draft' && (
                     <label>
                       Загрузить изображение
-                      <input
+                      <Input
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         disabled={busy}
@@ -184,9 +190,11 @@ export default function Detail() {
                 Последние 200 снимков. В расчёте используются все наблюдения.
               </p>
               {!t.observations.length ? (
-                <p>Снимков пока нет. Запустите тест и нажмите tick.</p>
+                <p>
+                  Снимков пока нет. Запустите тест и нажмите «Снять статистику».
+                </p>
               ) : (
-                <table>
+                <Table>
                   <thead>
                     <tr>
                       <th>Дата / время</th>
@@ -217,11 +225,17 @@ export default function Detail() {
                         <td>{o.clicks}</td>
                         <td>{o.spend}</td>
                         <td>{o.orders}</td>
-                        <td>{o.source}</td>
+                        <td>
+                          {o.source === 'mock'
+                            ? 'Демо-данные'
+                            : o.source === 'wb'
+                              ? 'Wildberries'
+                              : '—'}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               )}
             </div>
           </>

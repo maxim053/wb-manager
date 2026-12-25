@@ -1,4 +1,13 @@
 'use client';
+import {
+  Button,
+  Card,
+  Icon,
+  SyncStatus,
+  Spinner,
+  ErrorState,
+  Badge,
+} from './ui';
 import { useEffect, useState } from 'react';
 import { useAuth } from './auth';
 export function SyncPanel({
@@ -47,55 +56,56 @@ export function SyncPanel({
       setBusy(false);
     }
   }
+  if (!view) return null;
   return (
-    <section className="notice">
+    <Card className="sync-panel">
       <div className="title-row">
-        <h2>Синхронизация {entity === 'fullstats' ? 'статистики' : ''}</h2>
+        <div>
+          <h2>
+            <Icon name="sync" size={18} /> Синхронизация{' '}
+            {entity === 'products'
+              ? 'товаров'
+              : entity === 'campaigns'
+                ? 'кампаний'
+                : 'статистики'}
+          </h2>
+          <small>Обновление данных из Wildberries</small>
+        </div>
         {edit && (
-          <button
+          <Button
+            variant="secondary"
             disabled={busy || last?.status === 'running'}
             onClick={() => void run()}
           >
-            {busy ? 'Синхронизация…' : 'Синхронизировать сейчас'}
-          </button>
+            <Icon name="sync" size={16} />
+            {busy ? 'Синхронизация…' : 'Синхронизировать'}
+          </Button>
         )}
       </div>
-      {last === undefined ? (
-        <p>Загрузка…</p>
-      ) : last === null ? (
-        <p>Синхронизация ещё не запускалась</p>
+      {last === undefined && !error ? (
+        <Spinner />
       ) : (
         <>
-          <p>
-            {entity} ·{' '}
-            {
-              (
-                {
-                  running: 'Выполняется',
-                  success: 'Успешно',
-                  failed: 'Ошибка',
-                } as any
-              )[last.status]
-            }{' '}
-            · {new Date(last.started_at).toLocaleString('ru-RU')}
-          </p>
-          <p>
-            Получено: {last.fetched} · Сохранено: {last.upserted}
-          </p>
-          {(last.status === 'failed' ||
-            Date.now() - Date.parse(last.finished_at || last.started_at) >
-              86400000) && (
-            <p className="error">
-              Источник недоступен или данные устарели. {last.error}
+          <SyncStatus run={last} />
+          {last && (
+            <p>
+              Получено: {last.fetched ?? '—'} · Сохранено:{' '}
+              {last.upserted ?? '—'}
             </p>
           )}
+          {last?.status === 'failed' ? (
+            <ErrorState message="Источник недоступен. Проверьте подключение и повторите синхронизацию." />
+          ) : last &&
+            Date.now() - Date.parse(last.finished_at || last.started_at) >
+              86400000 ? (
+            <p>
+              <Badge tone="warning">Данные устарели</Badge> Более суток без
+              обновления.
+            </p>
+          ) : null}
         </>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </section>
+      {error && <ErrorState message={error} />}
+    </Card>
   );
 }

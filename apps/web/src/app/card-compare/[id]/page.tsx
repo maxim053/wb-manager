@@ -1,4 +1,14 @@
 'use client';
+import {
+  ErrorState,
+  Table,
+  Spinner,
+  StatusBadge,
+  Button,
+  Input,
+  Select,
+  Textarea,
+} from '../../../components/ui';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState, FormEvent } from 'react';
@@ -8,6 +18,7 @@ import {
   statusLabels,
   metricLabels,
   ComparisonReport,
+  draftText,
 } from '../../../components/card-compare';
 function FilePanel({
   file,
@@ -66,11 +77,11 @@ function FilePanel({
       {file.error && <p className="error">{file.error}</p>}
       <p>
         Период: {file.period_from || '—'} — {file.period_to || '—'} ·
-        Импортировано: {meta.imported ?? 0}
+        Импортировано: {meta.imported ?? '—'}
       </p>
       {meta.preview && (
         <div className="table-wrap">
-          <table>
+          <Table>
             <tbody>
               {meta.preview.map((r: any[], i: number) => (
                 <tr key={i}>
@@ -80,7 +91,7 @@ function FilePanel({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
       {meta.warnings?.map((w: string, i: number) => (
@@ -91,14 +102,14 @@ function FilePanel({
           <div className="form-grid">
             <label>
               Сторона
-              <select value={side} onChange={(e) => setSide(e.target.value)}>
+              <Select value={side} onChange={(e) => setSide(e.target.value)}>
                 <option value="a">A — до изменений</option>
                 <option value="b">B — после изменений</option>
-              </select>
+              </Select>
             </label>
             <label>
               Строка заголовка (с 1)
-              <input
+              <Input
                 type="number"
                 min="1"
                 max="10000"
@@ -108,7 +119,7 @@ function FilePanel({
             </label>
             <label>
               Строк в заголовке
-              <input
+              <Input
                 type="number"
                 min="1"
                 max="3"
@@ -118,7 +129,7 @@ function FilePanel({
             </label>
             <label>
               Замер с
-              <input
+              <Input
                 type="date"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
@@ -126,7 +137,7 @@ function FilePanel({
             </label>
             <label>
               Замер по
-              <input
+              <Input
                 type="date"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
@@ -141,7 +152,7 @@ function FilePanel({
             {Object.entries(metricLabels).map(([field, label]) => (
               <label key={field}>
                 {label}
-                <select
+                <Select
                   aria-label={`Колонка ${label}`}
                   value={mapping[field] ?? ''}
                   onChange={(e) =>
@@ -159,23 +170,23 @@ function FilePanel({
                       {i + 1}: {col || 'Без заголовка'}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             ))}
           </div>
-          <button
+          <Button
             disabled={busy || mapping.nm_id === undefined}
             onClick={() => void confirm()}
           >
             {busy ? 'Импорт…' : 'Подтвердить сопоставление и импорт'}
-          </button>{' '}
-          <button
+          </Button>{' '}
+          <Button
             disabled={busy}
             className="quiet"
             onClick={() => void act(`/files/${file.id}`, 'DELETE')}
           >
             Удалить файл и строки
-          </button>
+          </Button>
         </>
       )}
     </details>
@@ -232,13 +243,15 @@ export default function Detail() {
     const d: any = Object.fromEntries(new FormData(e.currentTarget));
     for (const k of Object.keys(d))
       if (k.includes('date') || k.startsWith('period_')) d[k] = d[k] || null;
-    for (const k of ['point_a', 'point_b']) {
-      try {
-        d[k] = d[k] ? JSON.parse(d[k]) : null;
-      } catch {
-        setError('Точки A/B должны содержать корректный JSON-объект');
-        return;
-      }
+    for (const side of ['a', 'b']) {
+      const key = 'point_' + side;
+      const note = String(d[key + '_note'] || '');
+      const original = data[key];
+      d[key] =
+        note === (original?.note || '')
+          ? original
+          : { ...(original || {}), note };
+      delete d[key + '_note'];
     }
     setBusy(true);
     try {
@@ -259,55 +272,51 @@ export default function Detail() {
   return (
     <Shell module="card_compare">
       <Link href="/card-compare">← Все кейсы</Link>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <ErrorState message={error} />}
       {!data ? (
-        <p>Загрузка…</p>
+        <Spinner />
       ) : (
         <>
           <h1>{data.name}</h1>
           <p>
             {data.nm_id} · {data.legal_entity || 'Юрлицо не задано'} ·{' '}
-            <span className="badge">{statusLabels[data.status]}</span>
+            <StatusBadge status={data.status} />
           </p>
           {edit ? (
             <form className="panel" key={data.updated_at} onSubmit={save}>
               <div className="form-grid">
                 <label>
                   Название
-                  <input name="name" required defaultValue={data.name} />
+                  <Input name="name" required defaultValue={data.name} />
                 </label>
                 <label>
                   Юрлицо
-                  <input
+                  <Input
                     name="legal_entity"
                     defaultValue={data.legal_entity || ''}
                   />
                 </label>
                 <label>
                   Статус
-                  <select name="status" defaultValue={data.status}>
+                  <Select name="status" defaultValue={data.status}>
                     {Object.entries(statusLabels).map(([v, l]) => (
                       <option key={v} value={v}>
                         {l}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <label>
                   Цель
-                  <textarea name="goal" defaultValue={data.goal || ''} />
+                  <Textarea name="goal" defaultValue={data.goal || ''} />
                 </label>
                 <label>
                   Что изменили
-                  <textarea name="changes" defaultValue={data.changes || ''} />
+                  <Textarea name="changes" defaultValue={data.changes || ''} />
                 </label>
                 <label>
                   Дата изменения
-                  <input
+                  <Input
                     type="date"
                     name="change_date"
                     defaultValue={data.change_date || ''}
@@ -317,7 +326,7 @@ export default function Detail() {
                   ['from', 'to'].map((end) => (
                     <label key={s + end}>
                       Период {s.toUpperCase()} {end === 'from' ? 'с' : 'по'}
-                      <input
+                      <Input
                         type="date"
                         name={`period_${s}_${end}`}
                         defaultValue={data[`period_${s}_${end}`] || ''}
@@ -327,24 +336,20 @@ export default function Detail() {
                 )}
               </div>
               <details>
-                <summary>Заметки точек A/B (JSON)</summary>
+                <summary>Заметки точек A/B</summary>
                 {['a', 'b'].map((s) => (
                   <label key={s}>
                     Точка {s.toUpperCase()}
-                    <textarea
-                      name={`point_${s}`}
-                      defaultValue={
-                        data[`point_${s}`]
-                          ? JSON.stringify(data[`point_${s}`], null, 2)
-                          : ''
-                      }
+                    <Textarea
+                      name={`point_${s}_note`}
+                      defaultValue={data[`point_${s}`]?.note || ''}
                     />
                   </label>
                 ))}
               </details>
               <label>
                 Вывод
-                <textarea
+                <Textarea
                   name="conclusion"
                   rows={8}
                   value={conclusion}
@@ -353,21 +358,19 @@ export default function Detail() {
               </label>
               <label>
                 Следующий шаг
-                <textarea
+                <Textarea
                   name="next_step"
                   defaultValue={data.next_step || ''}
                 />
               </label>
-              <button disabled={busy}>Сохранить</button>{' '}
-              <button
+              <Button disabled={busy}>Сохранить</Button>{' '}
+              <Button
                 type="button"
                 className="quiet"
-                onClick={() =>
-                  setConclusion(JSON.stringify(data.calculation.draft, null, 2))
-                }
+                onClick={() => setConclusion(draftText(data.calculation.draft))}
               >
                 Подставить черновик вывода
-              </button>
+              </Button>
             </form>
           ) : (
             <div className="panel">
@@ -398,15 +401,15 @@ export default function Detail() {
                       });
                     }}
                   >
-                    <input
+                    <Input
                       name="reason"
                       aria-label={`Причина исключения ${c.nm_id}`}
                       placeholder="Причина исключения"
                       required={!c.is_excluded}
                     />
-                    <button>
+                    <Button>
                       {c.is_excluded ? 'Вернуть в сравнение' : 'Исключить'}
-                    </button>
+                    </Button>
                   </form>
                 )}
               </div>
@@ -425,24 +428,24 @@ export default function Detail() {
                 >
                   <div className="form-grid">
                     <label>
-                      nm_id конкурента
-                      <input name="nm_id" required pattern="[1-9][0-9]{0,31}" />
+                      Артикул WB конкурента
+                      <Input name="nm_id" required pattern="[1-9][0-9]{0,31}" />
                     </label>
                     <label>
                       Название конкурента
-                      <input name="name" maxLength={500} />
+                      <Input name="name" maxLength={500} />
                     </label>
                     <label>
                       Тип конкурента
-                      <select name="kind">
+                      <Select name="kind">
                         <option value="direct">Прямой</option>
                         <option value="indirect">Косвенный</option>
-                      </select>
+                      </Select>
                     </label>
                   </div>
-                  <button>Добавить конкурента</button>
+                  <Button>Добавить конкурента</Button>
                 </form>
-                <button
+                <Button
                   className="quiet"
                   onClick={() =>
                     void api<any>(base + '/selection', { method: 'POST' })
@@ -451,7 +454,7 @@ export default function Detail() {
                   }
                 >
                   Предложить 10 кандидатов
-                </button>
+                </Button>
                 {selection && (
                   <>
                     <p>{selection.message}</p>
@@ -461,7 +464,7 @@ export default function Detail() {
                     {selection.items.map((s: any) => (
                       <p key={s.nm_id}>
                         {s.nm_id} · {s.name} — {s.reason}{' '}
-                        <button
+                        <Button
                           onClick={() =>
                             void act('/competitors', 'POST', {
                               nm_id: s.nm_id,
@@ -471,7 +474,7 @@ export default function Detail() {
                           }
                         >
                           Добавить
-                        </button>
+                        </Button>
                       </p>
                     ))}
                   </>
@@ -484,16 +487,16 @@ export default function Detail() {
             <form className="panel" onSubmit={upload}>
               <label>
                 Выгрузка XLSX, CSV или ZIP (до 10 МБ)
-                <input
+                <Input
                   type="file"
                   name="file"
                   accept=".xlsx,.csv,.zip"
                   required
                 />
               </label>
-              <button disabled={busy}>
+              <Button disabled={busy}>
                 {busy ? 'Загрузка…' : 'Загрузить для предпросмотра'}
-              </button>
+              </Button>
             </form>
           )}
           {!data.files.length && <p>Файлов пока нет. Загрузите точку A.</p>}
@@ -505,7 +508,7 @@ export default function Detail() {
               act={act}
             />
           ))}
-          <button
+          <Button
             onClick={() =>
               void api<any>(base + '/report')
                 .then(setReport)
@@ -513,7 +516,7 @@ export default function Detail() {
             }
           >
             Сформировать отчёт
-          </button>
+          </Button>
           <ComparisonReport report={report || data.calculation} />
         </>
       )}

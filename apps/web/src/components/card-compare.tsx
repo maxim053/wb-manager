@@ -1,4 +1,5 @@
 'use client';
+import { Table, StatusBadge } from './ui';
 import { useAuth } from './auth';
 export const statusLabels: Record<string, string> = {
   prepare_a: 'Подготовка A',
@@ -45,11 +46,7 @@ export function ComparisonReport({ report }: { report: any }) {
   return (
     <section className="panel">
       <h2>Отчёт A → B</h2>
-      <p className="badge">
-        {report.status === 'insufficient'
-          ? 'Данных недостаточно'
-          : 'Замеры сопоставимы'}
-      </p>
+      <StatusBadge status={report.status} />
       <p>
         Период A: {report.days_a ?? '—'} дней · B: {report.days_b ?? '—'} дней
       </p>
@@ -64,7 +61,7 @@ export function ComparisonReport({ report }: { report: any }) {
             {r.own ? 'Наш товар' : 'Конкурент'} · {r.nm_id}
           </h3>
           <div className="table-wrap">
-            <table>
+            <Table>
               <thead>
                 <tr>
                   <th>Метрика</th>
@@ -99,7 +96,7 @@ export function ComparisonReport({ report }: { report: any }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
           {r.tests &&
             Object.entries(r.tests).map(([k, t]: [string, any]) => (
@@ -147,4 +144,25 @@ export function ComparisonReport({ report }: { report: any }) {
       <p>Следующий шаг: {report.next_step || 'Не задан'}</p>
     </section>
   );
+}
+
+export function draftText(draft: any) {
+  const metrics = (items: any[]) =>
+    items
+      .filter((m) => m.delta !== null)
+      .map(
+        (m) =>
+          `${metricLabels[m.metric] || 'Показатель'}: ${m.delta > 0 ? '+' : ''}${Number(m.delta).toFixed(2)} ${m.unit}`,
+      )
+      .join('; ') || 'Нет сопоставимых данных';
+  return [
+    `Наш товар: ${metrics(draft.our_changes || [])}`,
+    ...(draft.competitor_changes || []).map(
+      (c: any) => `Конкурент ${c.nm_id}: ${metrics(c.metrics)}`,
+    ),
+    `Изменения: ${draft.actions}`,
+    `Возможные причины: ${draft.explanations}`,
+    `Ограничения: ${(draft.limitations || []).join(' ')}`,
+    `Следующий шаг: ${draft.next_step}`,
+  ].join('\n\n');
 }

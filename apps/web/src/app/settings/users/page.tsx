@@ -1,4 +1,13 @@
 'use client';
+import {
+  Table,
+  Pagination,
+  Button,
+  Input,
+  Select,
+  Spinner,
+  Badge,
+} from '../../../components/ui';
 import { FormEvent, useEffect, useState } from 'react';
 import { Shell } from '../../../components/shell';
 import { useAuth, User } from '../../../components/auth';
@@ -6,7 +15,7 @@ type Access = { module_code: string; level: 'view' | 'edit' };
 export default function Users() {
   const { api, user, modules, refresh } = useAuth();
   const [items, setItems] = useState<User[]>([]);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState<number>();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<User | null>(null);
@@ -15,12 +24,18 @@ export default function Users() {
   const [role, setRole] = useState('user');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   async function load() {
-    const d = await api<{ items: User[]; total: number }>(
-      `/users?search=${encodeURIComponent(search)}&page=${page}&limit=10`,
-    );
-    setItems(d.items);
-    setTotal(d.total);
+    setLoading(true);
+    try {
+      const d = await api<{ items: User[]; total: number }>(
+        `/users?search=${encodeURIComponent(search)}&page=${page}&limit=10`,
+      );
+      setItems(d.items);
+      setTotal(d.total);
+    } finally {
+      setLoading(false);
+    }
   }
   useEffect(() => {
     if (user?.role === 'admin') void load().catch((e) => setMessage(e.message));
@@ -89,7 +104,7 @@ export default function Users() {
           <h1>Пользователи</h1>
           <p className="subtitle">Управляйте командой и правами по модулям.</p>
         </div>
-        <button
+        <Button
           onClick={() => {
             setCreating(true);
             setSelected(null);
@@ -98,7 +113,7 @@ export default function Users() {
           }}
         >
           + Добавить пользователя
-        </button>
+        </Button>
       </div>
       {message && (
         <p role="status" className="notice">
@@ -106,7 +121,7 @@ export default function Users() {
         </p>
       )}
       <div className="panel">
-        <input
+        <Input
           aria-label="Поиск пользователей"
           placeholder="Поиск по имени или email"
           value={search}
@@ -115,67 +130,55 @@ export default function Users() {
             setPage(1);
           }}
         />
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Пользователь</th>
-                <th>Должность</th>
-                <th>Роль</th>
-                <th>Статус</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <b>{u.name}</b>
-                    <small>{u.email}</small>
-                  </td>
-                  <td>{u.position || '—'}</td>
-                  <td>
-                    {u.role === 'admin' ? 'Администратор' : 'Пользователь'}
-                  </td>
-                  <td>
-                    <span className="badge">
-                      {u.is_active ? 'Активен' : 'Отключён'}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      className="quiet"
-                      disabled={busy}
-                      onClick={() => void edit(u)}
-                    >
-                      Изменить
-                    </button>
-                  </td>
+        {loading ? (
+          <Spinner />
+        ) : (
+          <div className="table-wrap">
+            <Table>
+              <thead>
+                <tr>
+                  <th>Пользователь</th>
+                  <th>Должность</th>
+                  <th>Роль</th>
+                  <th>Статус</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!items.length && <p>Пользователи не найдены</p>}
-        <div className="pagination">
-          <span>
-            Всего: {total} · Страница {page}
-          </span>
-          <button
-            className="quiet"
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-          >
-            ←
-          </button>
-          <button
-            className="quiet"
-            disabled={page * 10 >= total}
-            onClick={() => setPage(page + 1)}
-          >
-            →
-          </button>
-        </div>
+              </thead>
+              <tbody>
+                {items.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <b>{u.name}</b>
+                      <small>{u.email}</small>
+                    </td>
+                    <td>{u.position || '—'}</td>
+                    <td>
+                      {u.role === 'admin' ? 'Администратор' : 'Пользователь'}
+                    </td>
+                    <td>
+                      <Badge tone={u.is_active ? 'success' : 'neutral'}>
+                        {u.is_active ? 'Активен' : 'Отключён'}
+                      </Badge>
+                    </td>
+                    <td>
+                      <Button
+                        className="quiet"
+                        disabled={busy}
+                        onClick={() => void edit(u)}
+                      >
+                        Изменить
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+        )}
+        {!loading && !items.length && (
+          <div className="empty">Пользователи не найдены</div>
+        )}
+        <Pagination page={page} total={total} limit={10} onChange={setPage} />
       </div>
       {(creating || selected) && (
         <form
@@ -187,7 +190,7 @@ export default function Users() {
             <h2>
               {creating ? 'Новый пользователь' : 'Редактирование пользователя'}
             </h2>
-            <button
+            <Button
               type="button"
               className="quiet"
               onClick={() => {
@@ -196,12 +199,12 @@ export default function Users() {
               }}
             >
               Закрыть ×
-            </button>
+            </Button>
           </div>
           <div className="form-grid">
             <label>
               Имя
-              <input
+              <Input
                 name="name"
                 defaultValue={selected?.name}
                 required
@@ -210,7 +213,7 @@ export default function Users() {
             </label>
             <label>
               Должность
-              <input
+              <Input
                 name="position"
                 defaultValue={selected?.position || ''}
                 maxLength={255}
@@ -220,11 +223,11 @@ export default function Users() {
               <>
                 <label>
                   Email
-                  <input type="email" name="email" required />
+                  <Input type="email" name="email" required />
                 </label>
                 <label>
                   Пароль
-                  <input
+                  <Input
                     type="password"
                     name="password"
                     minLength={12}
@@ -237,7 +240,7 @@ export default function Users() {
             )}
             <label>
               Роль
-              <select
+              <Select
                 name="role"
                 value={role}
                 onChange={(e) => {
@@ -247,11 +250,11 @@ export default function Users() {
               >
                 <option value="user">Пользователь</option>
                 <option value="admin">Администратор</option>
-              </select>
+              </Select>
             </label>
             {!creating && (
               <label className="checkbox">
-                <input
+                <Input
                   name="is_active"
                   type="checkbox"
                   defaultChecked={selected?.is_active}
@@ -269,7 +272,7 @@ export default function Users() {
               .map((m) => (
                 <label className="access-row" key={m.code}>
                   {m.name}
-                  <select
+                  <Select
                     aria-label={`Права: ${m.name}`}
                     value={
                       access.find((a) => a.module_code === m.code)?.level || ''
@@ -292,13 +295,13 @@ export default function Users() {
                     <option value="">Нет доступа</option>
                     <option value="view">Просмотр</option>
                     <option value="edit">Редактирование</option>
-                  </select>
+                  </Select>
                 </label>
               ))
           )}
-          <button disabled={busy}>
+          <Button disabled={busy}>
             {busy ? 'Сохранение…' : 'Сохранить изменения'}
-          </button>
+          </Button>
         </form>
       )}
     </Shell>

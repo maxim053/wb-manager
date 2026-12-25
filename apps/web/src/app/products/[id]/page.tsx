@@ -1,4 +1,5 @@
 'use client';
+import { ErrorState, Spinner, Button } from '../../../components/ui';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -46,12 +47,8 @@ export default function Card() {
   return (
     <Shell module="products">
       <Link href="/products">← Все товары</Link>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {!p && !error && <p>Загрузка…</p>}
+      {error && <ErrorState message={error} />}
+      {!p && !error && <Spinner />}
       {p && (
         <>
           <h1>{p.name || 'Без названия'}</h1>
@@ -68,7 +65,7 @@ export default function Card() {
               )}
               <div style={{ display: 'flex', gap: 10 }}>
                 {p.photos.map((src, i) => (
-                  <button
+                  <Button
                     key={src + i}
                     className="quiet"
                     aria-label={`Фото ${i + 1}`}
@@ -80,14 +77,14 @@ export default function Card() {
                       height={55}
                       alt={`Фото ${i + 1}`}
                     />
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
             <div className="panel">
               <h2>{p.brand || 'Бренд не указан'}</h2>
               <p>
-                nm_id: <b>{p.nm_id}</b>
+                Артикул WB: <b>{p.nm_id}</b>
               </p>
               <p>
                 Артикул продавца: <b>{p.vendor_code || '—'}</b>
@@ -105,9 +102,9 @@ export default function Card() {
                 </a>
               </p>
               {edit && (
-                <button disabled={busy} onClick={() => void refresh()}>
+                <Button disabled={busy} onClick={() => void refresh()}>
                   {busy ? 'Обновление…' : 'Обновить'}
-                </button>
+                </Button>
               )}
             </div>
           </div>

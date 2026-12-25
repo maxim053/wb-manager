@@ -1,4 +1,11 @@
 'use client';
+import {
+  ErrorState,
+  Badge,
+  campaignType,
+  campaignStatus,
+  Spinner,
+} from '../../../components/ui';
 import { useParams } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -20,21 +27,32 @@ export default function Campaign() {
   return (
     <Shell module="products">
       <Link href="/campaigns">← Кампании</Link>
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorState message={error} />}
       {!c && !error ? (
-        <p>Загрузка…</p>
+        <Spinner />
       ) : (
         c && (
           <>
             <h1>{c.name || 'Кампания без названия'}</h1>
             <div className="panel">
               <p>
-                WB ID: {c.wb_campaign_id} · Тип: {c.type || '—'} · Статус:{' '}
-                {c.status || '—'}
+                WB ID: {c.wb_campaign_id} · Тип: {campaignType(c.type)} ·
+                Статус:{' '}
+                <Badge tone={c.status === '9' ? 'success' : 'neutral'}>
+                  {campaignStatus(c.status)}
+                </Badge>
               </p>
               <p>
-                Оплата: {c.payment_type || '—'} · Дневной бюджет:{' '}
-                {c.daily_budget ?? '—'}
+                Оплата:{' '}
+                {c.payment_type === 'cpc'
+                  ? 'За клик'
+                  : c.payment_type === 'cpm'
+                    ? 'За тысячу показов'
+                    : '—'}{' '}
+                · Дневной бюджет:{' '}
+                {c.daily_budget == null
+                  ? '—'
+                  : Number(c.daily_budget).toLocaleString('ru-RU') + ' ₽'}
               </p>
               <p>
                 Синхронизировано:{' '}

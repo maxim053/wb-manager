@@ -1,4 +1,16 @@
 'use client';
+import {
+  ErrorState,
+  Table,
+  FilterBar,
+  Pagination,
+  Spinner,
+  Button,
+  Input,
+  Select,
+  Badge,
+  Modal,
+} from '../../components/ui';
 import { useEffect, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { Shell } from '../../components/shell';
@@ -9,8 +21,9 @@ export default function Products() {
   const { api, user, modules } = useAuth();
   const [items, setItems] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
+  const [source, setSource] = useState('');
   const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState<number>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
@@ -25,7 +38,7 @@ export default function Products() {
     setLoading(true);
     setError('');
     api<{ items: Product[]; total: number }>(
-      `/products?search=${encodeURIComponent(search)}&page=${page}&limit=10`,
+      `/products?search=${encodeURIComponent(search)}&page=${page}&limit=10${source ? '&source=' + source : ''}`,
     )
       .then((d) => {
         if (active) {
@@ -42,7 +55,7 @@ export default function Products() {
     return () => {
       active = false;
     };
-  }, [api, view, search, page, revision]);
+  }, [api, view, search, source, page, revision]);
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -69,44 +82,67 @@ export default function Products() {
           <p>Карточки вашего ассортимента и актуальные данные WB.</p>
         </div>
         {edit && (
-          <button onClick={() => setAdding(!adding)}>Добавить вручную</button>
+          <Button onClick={() => setAdding(!adding)}>Добавить вручную</Button>
         )}
       </div>
       <SyncPanel entity="products" onDone={() => setRevision((v) => v + 1)} />
-      {adding && edit && (
-        <form className="panel" onSubmit={add}>
-          <h2>Добавить товар из WB</h2>
-          <label>
-            nm_id
-            <input
-              name="nm_id"
-              pattern="[1-9][0-9]{0,31}"
-              required
-              placeholder="100000003"
-            />
-          </label>
-          <button disabled={busy}>
-            {busy ? 'Загрузка…' : 'Загрузить из WB'}
-          </button>
-        </form>
+      {edit && (
+        <Modal
+          open={adding}
+          onClose={() => setAdding(false)}
+          title="Добавить товар"
+        >
+          <form className="panel" onSubmit={add}>
+            <p>Укажите артикул, чтобы загрузить карточку из Wildberries.</p>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <label>
+              Артикул WB
+              <Input
+                name="nm_id"
+                pattern="[1-9][0-9]{0,31}"
+                required
+                placeholder="100000003"
+              />
+            </label>
+            <Button disabled={busy}>
+              {busy ? 'Загрузка…' : 'Загрузить из WB'}
+            </Button>
+          </form>
+        </Modal>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      {error && <ErrorState message={error} />}
       <div className="panel">
-        <input
-          aria-label="Поиск товаров"
-          placeholder="Название, nm_id или артикул продавца"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
+        <FilterBar>
+          <Input
+            aria-label="Поиск товаров"
+            placeholder="Название, артикул WB или продавца"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+          <label>
+            Источник
+            <Select
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Все источники</option>
+              <option value="wb">Wildberries</option>
+              <option value="manual">Вручную</option>
+            </Select>
+          </label>
+        </FilterBar>
         {loading ? (
-          <p role="status">Загрузка…</p>
+          <Spinner />
         ) : !items.length ? (
           <div className="empty">
             <h2>Товары не найдены</h2>
@@ -114,12 +150,12 @@ export default function Products() {
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <Table>
               <thead>
                 <tr>
                   <th>Фото</th>
                   <th>Название</th>
-                  <th>nm_id</th>
+                  <th>Артикул WB</th>
                   <th>Артикул продавца</th>
                   <th>Бренд</th>
                   <th>Источник</th>
@@ -152,7 +188,13 @@ export default function Products() {
                     <td>{p.nm_id}</td>
                     <td>{p.vendor_code || '—'}</td>
                     <td>{p.brand || '—'}</td>
-                    <td>{p.source === 'manual' ? 'Вручную' : 'WB'}</td>
+                    <td>
+                      <Badge
+                        tone={p.source === 'manual' ? 'neutral' : 'accent'}
+                      >
+                        {p.source === 'manual' ? 'Вручную' : 'Wildberries'}
+                      </Badge>
+                    </td>
                     <td>
                       {p.fetched_at
                         ? new Date(p.fetched_at).toLocaleString('ru-RU')
@@ -161,23 +203,10 @@ export default function Products() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
-        <div className="pagination">
-          <span>
-            Всего: {total} · Страница {page}
-          </span>
-          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            ←
-          </button>
-          <button
-            disabled={page * 10 >= total}
-            onClick={() => setPage(page + 1)}
-          >
-            →
-          </button>
-        </div>
+        <Pagination page={page} total={total} limit={10} onChange={setPage} />
       </div>
     </Shell>
   );
