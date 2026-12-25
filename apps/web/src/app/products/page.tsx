@@ -3,6 +3,7 @@ import { useEffect, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { Shell } from '../../components/shell';
 import { useAuth } from '../../components/auth';
+import { SyncPanel } from '../../components/sync';
 import { Product, Stale } from '../../components/product';
 export default function Products() {
   const { api, user, modules } = useAuth();
@@ -14,9 +15,8 @@ export default function Products() {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const edit =
-    user?.role === 'admin' ||
-    modules.some((m) => m.code === 'products' && m.level === 'edit');
+  const edit = user?.role === 'admin';
+  const [revision, setRevision] = useState(0);
   const view =
     user?.role === 'admin' || modules.some((m) => m.code === 'products');
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function Products() {
     return () => {
       active = false;
     };
-  }, [api, view, search, page]);
+  }, [api, view, search, page, revision]);
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -69,9 +69,10 @@ export default function Products() {
           <p>Карточки вашего ассортимента и актуальные данные WB.</p>
         </div>
         {edit && (
-          <button onClick={() => setAdding(!adding)}>Добавить товар</button>
+          <button onClick={() => setAdding(!adding)}>Добавить вручную</button>
         )}
       </div>
+      <SyncPanel entity="products" onDone={() => setRevision((v) => v + 1)} />
       {adding && edit && (
         <form className="panel" onSubmit={add}>
           <h2>Добавить товар из WB</h2>
@@ -121,6 +122,8 @@ export default function Products() {
                   <th>nm_id</th>
                   <th>Артикул продавца</th>
                   <th>Бренд</th>
+                  <th>Источник</th>
+                  <th>Обновлено</th>
                 </tr>
               </thead>
               <tbody>
@@ -149,6 +152,12 @@ export default function Products() {
                     <td>{p.nm_id}</td>
                     <td>{p.vendor_code || '—'}</td>
                     <td>{p.brand || '—'}</td>
+                    <td>{p.source === 'manual' ? 'Вручную' : 'WB'}</td>
+                    <td>
+                      {p.fetched_at
+                        ? new Date(p.fetched_at).toLocaleString('ru-RU')
+                        : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>

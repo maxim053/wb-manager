@@ -62,9 +62,10 @@ export class WbTransport {
     path: string,
     body?: unknown,
     group: RequestGroup = 'default',
+    headers: Record<string, string> = {},
   ): Promise<T> {
     const task = this.tail.then(() =>
-      this.execute<T>(method, path, body, group),
+      this.execute<T>(method, path, body, group, headers),
     );
     this.tail = task.catch(() => undefined);
     return task;
@@ -74,6 +75,7 @@ export class WbTransport {
     path: string,
     body: unknown,
     group: RequestGroup,
+    headers: Record<string, string>,
   ): Promise<T> {
     const url = new URL(path, this.options.baseUrl);
     if (url.origin !== new URL(this.options.baseUrl).origin)
@@ -100,9 +102,17 @@ export class WbTransport {
           method,
           headers: {
             Authorization: this.options.token,
-            'Content-Type': 'application/json',
+            ...(body instanceof FormData
+              ? {}
+              : { 'Content-Type': 'application/json' }),
+            ...headers,
           },
-          body: body === undefined ? undefined : JSON.stringify(body),
+          body:
+            body instanceof FormData
+              ? body
+              : body === undefined
+                ? undefined
+                : JSON.stringify(body),
           signal: AbortSignal.timeout(this.options.timeoutMs),
           redirect: 'error',
         });

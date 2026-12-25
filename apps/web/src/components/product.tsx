@@ -1,5 +1,6 @@
 export type Product = {
   id: string;
+  source: 'wb' | 'manual';
   nm_id: string;
   name: string | null;
   brand: string | null;

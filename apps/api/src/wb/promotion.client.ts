@@ -12,7 +12,14 @@ const campaignSchema = z.object({
       status: z.number(),
       count: z.number(),
       advert_list: z.array(
-        z.object({ advertId: z.number(), changeTime: z.string() }),
+        z.object({
+          advertId: z.number(),
+          changeTime: z.string(),
+          name: z.string().max(500).optional(),
+          payment_type: z.string().optional(),
+          daily_budget: z.number().nonnegative().optional(),
+          nm_ids: z.array(z.union([z.number(), z.string()])).optional(),
+        }),
       ),
     }),
   ),

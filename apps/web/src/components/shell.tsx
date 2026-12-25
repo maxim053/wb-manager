@@ -53,6 +53,15 @@ export function Shell({
                 <span>›</span>
               </Link>
             ))}
+          {(user.role === 'admin' ||
+            modules.some((m) => m.code === 'products')) && (
+            <Link
+              href="/campaigns"
+              className={pathname.startsWith('/campaigns') ? 'active' : ''}
+            >
+              Рекламные кампании<span>›</span>
+            </Link>
+          )}
         </nav>
         <div className="aside-bottom">
           <span className="dot" /> Система готова к работе

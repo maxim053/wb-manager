@@ -1,3 +1,6 @@
+import { SyncModule } from './sync/module';
+import { CampaignsModule } from './campaigns/module';
+import { AbModule } from './ab-tests/module';
 import { ProductsModule } from './products/products';
 import {
   BadRequestException,
@@ -109,12 +112,6 @@ class BaseController {
           "SELECT m.*,a.level FROM modules m JOIN user_module_access a ON a.module_code=m.code WHERE a.user_id=$1 AND m.code<>'users' ORDER BY sort_order",
           [req.user.id],
         );
-  }
-  @Get('ab-tests') @RequirePermission('ab_tests', 'view') ab() {
-    return { message: 'Модуль в разработке' };
-  }
-  @Post('ab-tests') @RequirePermission('ab_tests', 'edit') abEdit() {
-    return { message: 'Модуль в разработке' };
   }
   @Get('card-compare') @RequirePermission('card_compare', 'view') compare() {
     return { message: 'Модуль в разработке' };
@@ -368,6 +365,9 @@ class UsersController {
 }
 @Module({
   imports: [
+    SyncModule,
+    CampaignsModule,
+    AbModule,
     ProductsModule,
     JwtModule.register({
       secret: env.JWT_SECRET,

@@ -123,7 +123,7 @@ describe('API / PostgreSQL integration', () => {
     await request(`/users/${id}/access`, admin, 'PUT', {
       access: [{ module_code: 'ab_tests', level: 'edit' }],
     });
-    expect((await request('/ab-tests', manager, 'POST')).status).toBe(201);
+    expect((await request('/ab-tests', manager, 'POST')).status).toBe(400);
     const audit = await db.query(
       "SELECT * FROM audit_log WHERE entity_id=$1 AND action='access.replace'",
       [id],

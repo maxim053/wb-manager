@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { db } from '../data-source';
-import { RequirePermission } from '../security';
+import { RequirePermission, Roles } from '../security';
 import { WbContentClient, nmIdSchema, WbCard } from '../wb/content.client';
 import { WbModule } from '../wb/wb.module';
 import { WbError } from '../wb/transport';
@@ -53,6 +53,7 @@ export class ProductsController {
     const q = parse(
       z.object({
         search: z.string().max(500).default(''),
+        source: z.enum(['wb', 'manual']).optional(),
         page: z.coerce.number().int().min(1).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }),
@@ -60,16 +61,16 @@ export class ProductsController {
     );
     const pattern = '%' + q.search.replace(/[\\%_]/g, '\\$&') + '%';
     const where =
-      ' WHERE nm_id ILIKE $1 OR vendor_code ILIKE $1 OR name ILIKE $1';
+      ' WHERE (nm_id ILIKE $1 OR vendor_code ILIKE $1 OR name ILIKE $1) AND ($2::text IS NULL OR source::text=$2)';
     const [{ count }] = await db.query(
       'SELECT count(*) FROM products' + where,
-      [pattern],
+      [pattern, q.source ?? null],
     );
     const items = await db.query(
       'SELECT * FROM products' +
         where +
-        ' ORDER BY created_at DESC,id LIMIT $2 OFFSET $3',
-      [pattern, q.limit, (q.page - 1) * q.limit],
+        ' ORDER BY created_at DESC,id LIMIT $3 OFFSET $4',
+      [pattern, q.source ?? null, q.limit, (q.page - 1) * q.limit],
     );
     return { items, total: Number(count), page: q.page, limit: q.limit };
   }
@@ -96,7 +97,7 @@ export class ProductsController {
       throw e;
     }
   }
-  @Post() @RequirePermission('products', 'edit') async create(
+  @Post() @Roles('admin') @RequirePermission('products', 'edit') async create(
     @Body() body: unknown,
   ) {
     const { nm_id } = parse(z.object({ nm_id: nmIdSchema }).strict(), body);
@@ -109,7 +110,9 @@ export class ProductsController {
     const card = await this.card(nm_id);
     try {
       const [p] = await db.query(
-        insertProductSql + ' RETURNING *',
+        insertProductSql
+          .replace('fetched_at)', 'fetched_at,source)')
+          .replace('now())', "now(),'manual')") + ' RETURNING *',
         productValues(card),
       );
       return p;

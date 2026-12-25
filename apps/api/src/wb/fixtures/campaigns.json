@@ -8,7 +8,11 @@
       "advert_list": [
         {
           "advertId": 900001,
-          "changeTime": "2026-01-01T10:00:00Z"
+          "changeTime": "2026-01-01T10:00:00Z",
+          "name": "Продвижение NORD HOME",
+          "payment_type": "cpc",
+          "daily_budget": 1500,
+          "nm_ids": [100000001, 100000003]
         }
       ]
     }

@@ -1,3 +1,5 @@
+import { Sync1730000003000 } from './migrations/1730000003000-Sync';
+import { AbTests1730000002000 } from './migrations/1730000002000-AbTests';
 import 'reflect-metadata';
 import { Products1730000001000 } from './migrations/1730000001000-Products';
 import { DataSource } from 'typeorm';
@@ -7,6 +9,11 @@ export const db = new DataSource({
   type: 'postgres',
   url: env.DATABASE_URL,
   synchronize: false,
-  migrations: [Initial1730000000000, Products1730000001000],
+  migrations: [
+    Initial1730000000000,
+    Products1730000001000,
+    AbTests1730000002000,
+    Sync1730000003000,
+  ],
   extra: { connectionTimeoutMillis: 3000 },
 });

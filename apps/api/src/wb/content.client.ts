@@ -49,10 +49,12 @@ export interface CardsFilter {
 export interface SaveMediaInput {
   nmId: string;
   urls: string[];
+  file?: Buffer;
 }
 export interface SaveMediaResult {
   nmId: string;
   updated: boolean;
+  media_id?: string;
 }
 export type ClientOptions = Partial<Omit<TransportOptions, 'baseUrl'>> & {
   mock?: boolean;
@@ -165,11 +167,61 @@ export class WbContentClient {
       404,
     );
   }
-  async saveMedia(input: SaveMediaInput): Promise<SaveMediaResult> {
-    void input;
-    throw new WbError(
-      'WB_NOT_IMPLEMENTED',
-      'Загрузка медиа будет доступна на шаге 3',
+  async mediaStatus(taskId: string): Promise<boolean> {
+    if (this.mock) return true;
+    if (!z.uuid().safeParse(taskId).success) return false;
+    const result = await this.transport.request<{ data?: { status?: string } }>(
+      'GET',
+      `/api/content/v3/media/${taskId}/status`,
     );
+    return result.data?.status === 'success';
+  }
+  async saveMedia(input: SaveMediaInput): Promise<SaveMediaResult> {
+    if (this.mock)
+      return {
+        nmId: input.nmId,
+        updated: true,
+        media_id: `mock-${input.nmId}`,
+      };
+    if (
+      !nmIdSchema.safeParse(input.nmId).success ||
+      (!input.file &&
+        (!input.urls.length ||
+          input.urls.some((url) => !url.startsWith('https://'))))
+    )
+      throw new WbError('WB_REQUEST', 'Для WB нужны публичные HTTPS URL');
+    const form = new FormData();
+    if (input.file)
+      form.set(
+        'uploadfile',
+        new Blob([new Uint8Array(input.file)], { type: 'image/webp' }),
+        'cover.webp',
+      );
+    const result = await this.transport.request<{
+      error?: boolean;
+      data?: { taskId?: string };
+    }>(
+      'POST',
+      input.file ? '/content/v3/media/file' : '/content/v3/media/save',
+      input.file ? form : { nmId: Number(input.nmId), data: input.urls },
+      'media',
+      input.file ? { 'X-Nm-Id': input.nmId, 'X-Photo-Number': '1' } : {},
+    );
+    if (result.error)
+      throw new WbError('WB_REQUEST', 'WB отклонил загрузку медиа');
+    // Asynchronous acceptance is not proof that WB changed the cover.
+    const taskId = result.data?.taskId;
+    if (!taskId)
+      throw new WbError(
+        'WB_INVALID_RESPONSE',
+        'WB не вернул идентификатор загрузки',
+      );
+    let updated = false;
+    try {
+      updated = await this.mediaStatus(taskId);
+    } catch {
+      /* Accepted; poll on the next tick. */
+    }
+    return { nmId: input.nmId, updated, media_id: taskId };
   }
 }
