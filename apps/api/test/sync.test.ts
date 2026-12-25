@@ -122,7 +122,7 @@ it('UUID AB creation and migration rollback preserve tests', async () => {
     'INSERT INTO ab_observations(test_id,variant_id,observed_at,impressions,clicks) SELECT test_id,id,now(),100,5 FROM ab_variants WHERE test_id=$1 LIMIT 1',
     [testId],
   );
-  await db.undoLastMigration();
+  await revertSync();
   expect(
     (
       await db.query('SELECT campaign_id FROM ab_tests WHERE id=$1', [testId])
@@ -213,7 +213,7 @@ it('revert/run ignores unknown and preserves the actual campaign relation', asyn
     await db.query("UPDATE ab_tests SET wb_campaign_id='unknown' WHERE id=$1", [
       testId,
     ]);
-    await db.undoLastMigration();
+    await revertSync();
     expect(
       (
         await db.query('SELECT campaign_id FROM ab_tests WHERE id=$1', [testId])
@@ -259,3 +259,17 @@ it('revert/run ignores unknown and preserves the actual campaign relation', asyn
     await db.query('DELETE FROM ab_tests WHERE id=ANY($1::uuid[])', [ids]);
   }
 });
+
+async function revertSync() {
+  while (
+    Number(
+      (
+        await db.query(
+          'SELECT timestamp FROM migrations ORDER BY id DESC LIMIT 1',
+        )
+      )[0].timestamp,
+    ) > 1730000003000
+  )
+    await db.undoLastMigration();
+  await db.undoLastMigration();
+}

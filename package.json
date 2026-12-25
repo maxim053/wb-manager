@@ -11,7 +11,8 @@
     "format:check": "prettier --check .",
     "test": "npm run build -w @wb/api && vitest run",
     "dev:api": "npm run dev -w @wb/api",
-    "dev:web": "npm run dev -w @wb/web"
+    "dev:web": "npm run dev -w @wb/web",
+    "extension:build": "node extension/build.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
@@ -24,6 +25,10 @@
   "overrides": {
     "typeorm": {
       "glob": "^15.0.12"
+    },
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
     }
   }
 }

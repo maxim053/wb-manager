@@ -20,6 +20,7 @@ services:
     env_file: .env
     volumes:
       - abuploads:/app/uploads/ab
+      - compareuploads:/app/uploads/card-compare
     ports: ['127.0.0.1:${API_HOST_PORT:-3100}:3001']
     depends_on:
       postgres:
@@ -52,3 +53,4 @@ services:
 volumes:
   pgdata:
   abuploads:
+  compareuploads:

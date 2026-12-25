@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Сравнение карточек</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>Сравнение карточек</h1>
+    <label>API URL<input id="apiUrl" value="http://localhost:3100" /></label
+    ><label
+      >Email<input id="email" type="email" autocomplete="username" /></label
+    ><label
+      >Пароль<input id="password" type="password" autocomplete="off" /></label
+    ><button id="login">Войти</button
+    ><label>Или JWT<input id="jwt" type="password" autocomplete="off" /></label
+    ><button id="save">Сохранить JWT / загрузить кейсы</button
+    ><label
+      >Кейс<select id="case">
+        <option value="">Выберите кейс</option>
+      </select></label
+    ><label
+      ><input id="auto" type="checkbox" /> Автоотправка перехваченной выгрузки в
+      выбранный кейс</label
+    ><button id="send">Отправить последнюю выгрузку</button
+    ><label
+      >Если перехват недоступен: файл до 10 МБ<input
+        id="file"
+        type="file"
+        accept=".xlsx,.csv,.zip" /></label
+    ><button id="upload">Отправить выбранный файл</button
+    ><button id="logout">Удалить токен</button>
+    <p id="status" role="status"></p>
+    <p>После отправки подтвердите колонки и сторону A/B в веб-приложении.</p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

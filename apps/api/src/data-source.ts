@@ -1,3 +1,4 @@
+import { CardCompare1730000004000 } from './migrations/1730000004000-CardCompare';
 import { Sync1730000003000 } from './migrations/1730000003000-Sync';
 import { AbTests1730000002000 } from './migrations/1730000002000-AbTests';
 import 'reflect-metadata';
@@ -14,6 +15,7 @@ export const db = new DataSource({
     Products1730000001000,
     AbTests1730000002000,
     Sync1730000003000,
+    CardCompare1730000004000,
   ],
   extra: { connectionTimeoutMillis: 3000 },
 });

@@ -1,3 +1,4 @@
+import { CardCompareModule } from './card-compare/module';
 import { SyncModule } from './sync/module';
 import { CampaignsModule } from './campaigns/module';
 import { AbModule } from './ab-tests/module';
@@ -114,7 +115,7 @@ class BaseController {
         );
   }
   @Get('card-compare') @RequirePermission('card_compare', 'view') compare() {
-    return { message: 'Модуль в разработке' };
+    return { message: 'Сравнение карточек', cases: '/api/card-compare/cases' };
   }
 }
 @Controller('auth')
@@ -365,6 +366,7 @@ class UsersController {
 }
 @Module({
   imports: [
+    CardCompareModule,
     SyncModule,
     CampaignsModule,
     AbModule,
