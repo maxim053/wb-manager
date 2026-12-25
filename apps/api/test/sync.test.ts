@@ -193,3 +193,69 @@ it('products view permits campaign reads; only settings edit permits sync', asyn
   );
   expect((await req('/sync/products', token, 'POST')).status).toBe(200);
 });
+
+it('revert/run ignores unknown and preserves the actual campaign relation', async () => {
+  const [real] = await db.query('SELECT * FROM ab_tests WHERE id=$1', [testId]);
+  const before = await db.query(
+    'SELECT * FROM ab_observations WHERE test_id=$1 ORDER BY id',
+    [testId],
+  );
+  const ids: string[] = [];
+  try {
+    for (const wbId of [null, 'unknown']) {
+      const [row] = await db.query(
+        "INSERT INTO ab_tests(product_id,name,strategy,wb_campaign_id) VALUES($1,'No campaign','daily',$2) RETURNING id",
+        [real.product_id, wbId],
+      );
+      ids.push(row.id);
+    }
+    // The FK is authoritative even when the legacy column is stale.
+    await db.query("UPDATE ab_tests SET wb_campaign_id='unknown' WHERE id=$1", [
+      testId,
+    ]);
+    await db.undoLastMigration();
+    expect(
+      (
+        await db.query('SELECT campaign_id FROM ab_tests WHERE id=$1', [testId])
+      )[0].campaign_id,
+    ).toBe(real.wb_campaign_id);
+    expect(
+      (
+        await db.query(
+          'SELECT campaign_id FROM ab_tests WHERE id=ANY($1::uuid[])',
+          [ids],
+        )
+      ).every((t: any) => t.campaign_id === 'unknown'),
+    ).toBe(true);
+    await db.runMigrations();
+    expect(
+      await db.query("SELECT id FROM campaigns WHERE wb_campaign_id='unknown'"),
+    ).toEqual([]);
+    expect(
+      (
+        await db.query(
+          'SELECT campaign_id FROM ab_tests WHERE id=ANY($1::uuid[])',
+          [ids],
+        )
+      ).every((t: any) => t.campaign_id === null),
+    ).toBe(true);
+    const [linked] = await db.query(
+      'SELECT c.wb_campaign_id FROM ab_tests t JOIN campaigns c ON c.id=t.campaign_id WHERE t.id=$1',
+      [testId],
+    );
+    expect(linked.wb_campaign_id).toBe(real.wb_campaign_id);
+    expect(
+      await db.query(
+        'SELECT * FROM ab_observations WHERE test_id=$1 ORDER BY id',
+        [testId],
+      ),
+    ).toEqual(before);
+    expect(
+      (await db.query('SELECT * FROM ab_variants WHERE test_id=$1', [testId]))
+        .length,
+    ).toBe(2);
+  } finally {
+    await db.runMigrations();
+    await db.query('DELETE FROM ab_tests WHERE id=ANY($1::uuid[])', [ids]);
+  }
+});

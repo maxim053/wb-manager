@@ -10,11 +10,12 @@ export class Sync1730000003000 implements MigrationInterface {
  CREATE TABLE campaign_stats(campaign_id uuid REFERENCES campaigns(id) ON DELETE CASCADE,date_from date NOT NULL,date_to date NOT NULL,raw jsonb NOT NULL,synced_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(campaign_id,date_from,date_to));
  ALTER TABLE ab_tests RENAME COLUMN campaign_id TO wb_campaign_id; ALTER TABLE ab_tests ALTER COLUMN wb_campaign_id DROP NOT NULL;
  ALTER TABLE ab_tests ADD COLUMN campaign_id uuid REFERENCES campaigns(id);
- INSERT INTO campaigns(wb_campaign_id) SELECT DISTINCT wb_campaign_id FROM ab_tests WHERE wb_campaign_id IS NOT NULL ON CONFLICT DO NOTHING;
- UPDATE ab_tests t SET campaign_id=c.id FROM campaigns c WHERE c.wb_campaign_id=t.wb_campaign_id;
+ INSERT INTO campaigns(wb_campaign_id) SELECT DISTINCT wb_campaign_id FROM ab_tests WHERE wb_campaign_id IS NOT NULL AND wb_campaign_id <> 'unknown' ON CONFLICT DO NOTHING;
+ UPDATE ab_tests t SET campaign_id=c.id FROM campaigns c WHERE c.wb_campaign_id=t.wb_campaign_id AND t.wb_campaign_id <> 'unknown';
  `);
   }
   async down(q: QueryRunner) {
+    // Preserve the previous NOT NULL schema; up() ignores this legacy placeholder.
     await q.query(
       `UPDATE ab_tests t SET wb_campaign_id=c.wb_campaign_id FROM campaigns c WHERE t.campaign_id=c.id; ALTER TABLE ab_tests DROP COLUMN campaign_id; UPDATE ab_tests SET wb_campaign_id='unknown' WHERE wb_campaign_id IS NULL; ALTER TABLE ab_tests RENAME COLUMN wb_campaign_id TO campaign_id; ALTER TABLE ab_tests ALTER COLUMN campaign_id SET NOT NULL; DROP TABLE campaign_stats,campaign_products,campaigns,sync_runs; DROP TYPE sync_entity,sync_status; ALTER TABLE products DROP COLUMN source; DROP TYPE product_source;`,
     );

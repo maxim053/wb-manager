@@ -7,7 +7,9 @@
     "start": "node dist/main.js",
     "migration:run": "typeorm migration:run -d dist/data-source.js",
     "migration:dev": "typeorm-ts-node-commonjs migration:run -d src/data-source.ts",
-    "seed": "node dist/seed.js"
+    "seed": "node dist/seed.js",
+    "migration:revert": "typeorm migration:revert -d dist/data-source.js",
+    "migration:revert:dev": "typeorm-ts-node-commonjs migration:revert -d src/data-source.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
