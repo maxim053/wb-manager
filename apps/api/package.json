@@ -1,0 +1,30 @@
+{
+  "name": "@wb/api",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "ts-node src/main.ts",
+    "start": "node dist/main.js",
+    "migration:run": "typeorm migration:run -d dist/data-source.js",
+    "migration:dev": "typeorm-ts-node-commonjs migration:run -d src/data-source.ts",
+    "seed": "node dist/seed.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/throttler": "^6.4.0",
+    "argon2": "^0.44.0",
+    "typeorm": "^0.3.27",
+    "pg": "^8.16.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.1.0",
+    "dotenv": "^17.2.0"
+  },
+  "devDependencies": {
+    "ts-node": "^10.9.2",
+    "@types/express": "^5.0.0"
+  }
+}

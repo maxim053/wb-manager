@@ -1,0 +1,51 @@
+name: manager-wb
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: wb
+      POSTGRES_PASSWORD: wb_local_password
+      POSTGRES_DB: manager_wb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U wb -d manager_wb']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    ports: ['127.0.0.1:${API_HOST_PORT:-3001}:3001']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://localhost:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
+    environment:
+      API_INTERNAL_URL: http://api:3001
+    ports: ['127.0.0.1:${WEB_HOST_PORT:-3000}:3000']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+volumes:
+  pgdata:

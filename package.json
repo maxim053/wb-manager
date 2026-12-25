@@ -1,0 +1,29 @@
+{
+  "name": "manager-wb",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build -w @wb/api && vitest run",
+    "dev:api": "npm run dev -w @wb/api",
+    "dev:web": "npm run dev -w @wb/web"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "eslint": "^9.39.0",
+    "typescript-eslint": "^8.46.0",
+    "prettier": "^3.6.2",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.18.0"
+  },
+  "overrides": {
+    "typeorm": {
+      "glob": "^15.0.12"
+    }
+  }
+}
