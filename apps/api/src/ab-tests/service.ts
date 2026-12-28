@@ -1,3 +1,4 @@
+import { AbEngine } from './engine';
 import {
   Injectable,
   Inject,
@@ -29,6 +30,7 @@ export class AbService {
   private logger = new Logger('AbTests');
   constructor(
     @Inject(WbContentClient) private content: WbContentClient,
+    @Inject(AbEngine) private engine: AbEngine,
     @Inject(WbPromotionClient) private promotion: WbPromotionClient,
   ) {}
   private async locked<T>(
@@ -37,6 +39,11 @@ export class AbService {
   ): Promise<T> {
     try {
       return await db.transaction(async (em) => {
+        // Share the plan worker's lock so draft uploads cannot race a start.
+        await em.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1,913))',
+          [id],
+        );
         const [t] = await em.query(
           'SELECT *,start_date::text,end_date::text FROM ab_tests WHERE id=$1 FOR UPDATE',
           [id],
@@ -54,8 +61,53 @@ export class AbService {
       throw e;
     }
   }
+  async catalog(query: unknown) {
+    const q = parse(
+      z.object({
+        search: z.string().max(500).default(''),
+        product_id: z.uuid().optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      }),
+      query,
+    );
+    const pattern = '%' + q.search.replace(/[\\%_]/g, '\\$&') + '%';
+    const where =
+      'WHERE name ILIKE $1 OR nm_id ILIKE $1 OR vendor_code ILIKE $1';
+    const [{ count }] = await db.query(
+      'SELECT count(*) FROM products ' + where,
+      [pattern],
+    );
+    const products = await db.query(
+      'SELECT id,nm_id,name,vendor_code,photos FROM products ' +
+        where +
+        ' ORDER BY name,id LIMIT 12 OFFSET $2',
+      [pattern, (q.page - 1) * 12],
+    );
+    const campaigns = q.product_id
+      ? await db.query(
+          "SELECT c.id,c.name,c.wb_campaign_id FROM campaigns c JOIN campaign_products cp ON cp.campaign_id=c.id WHERE cp.product_id=$1 AND c.status='9' ORDER BY c.name,c.id",
+          [q.product_id],
+        )
+      : [];
+    return {
+      products,
+      campaigns,
+      total: Number(count),
+      page: q.page,
+      limit: 12,
+      worker_enabled: env.CRON_ENABLED === 'true',
+      mock: this.content.mock,
+    };
+  }
   async create(body: unknown, userId: string) {
     const d = parse(createSchema, body);
+    if (
+      d.schedule &&
+      (d.variants.length > 5 || d.schedule.max_days < d.variants.length)
+    )
+      throw new BadRequestException(
+        'Нужно 2–5 фото; максимум дней не меньше числа фото',
+      );
     if (new Set(d.variants.map((v) => v.label)).size !== d.variants.length)
       throw new BadRequestException('Метки вариантов должны быть уникальны');
     return db.transaction(async (em) => {
@@ -112,6 +164,24 @@ export class AbService {
           'INSERT INTO ab_variants(test_id,label,image_url,sort_order) VALUES($1,$2,$3,$4)',
           [t.id, v.label, v.image_url ?? null, v.sort_order || i],
         );
+      if (d.schedule) {
+        if (
+          campaign.status !== '9' ||
+          !(
+            await em.query(
+              'SELECT 1 FROM campaign_products WHERE campaign_id=$1 AND product_id=$2',
+              [campaign.id, d.product_id],
+            )
+          ).length
+        )
+          throw new BadRequestException(
+            'Выберите активную кампанию этого товара',
+          );
+        await em.query(
+          'INSERT INTO ab_plans(test_id,product_id,config) VALUES($1,$2,$3)',
+          [t.id, d.product_id, JSON.stringify(d.schedule)],
+        );
+      }
       t.wb_campaign_id = campaign.wb_campaign_id;
       return t;
     });
@@ -141,12 +211,20 @@ export class AbService {
         ' ORDER BY t.created_at DESC,t.id LIMIT $3 OFFSET $4',
       [...args, q.limit, (q.page - 1) * q.limit],
     );
-    for (const t of items) t.calculation = await this.report(t.id);
+    for (const t of items) {
+      t.calculation = await this.report(t.id);
+      const [plan] = await db.query(
+        'SELECT status,config,state FROM ab_plans WHERE test_id=$1',
+        [t.id],
+      );
+      t.execution_status = plan?.status || t.status;
+      if (plan) t.schedule = plan.config;
+    }
     return { items, total: Number(count), page: q.page, limit: q.limit };
   }
   async detail(id: string) {
     const [t] = await db.query(
-      'SELECT t.*,t.start_date::text,t.end_date::text,p.nm_id,p.name AS product_name FROM ab_tests t JOIN products p ON p.id=t.product_id WHERE t.id=$1',
+      'SELECT t.*,t.start_date::text,t.end_date::text,p.nm_id,p.name AS product_name,c.name AS campaign_name FROM ab_tests t JOIN products p ON p.id=t.product_id LEFT JOIN campaigns c ON c.id=t.campaign_id WHERE t.id=$1',
       [id],
     );
     if (!t) throw new NotFoundException('Тест не найден');
@@ -158,8 +236,27 @@ export class AbService {
       'SELECT * FROM ab_observations WHERE test_id=$1 ORDER BY observed_at DESC LIMIT 200',
       [id],
     );
+    const [plan] = await db.query('SELECT * FROM ab_plans WHERE test_id=$1', [
+      id,
+    ]);
     return {
       ...t,
+      execution_status: plan?.status || t.status,
+      schedule: plan?.config || null,
+      execution: plan
+        ? {
+            ...plan.state,
+            original_path: undefined,
+            original_hash: undefined,
+            current_hash: undefined,
+          }
+        : null,
+      events: plan
+        ? await db.query(
+            'SELECT id,at,kind,message FROM ab_events WHERE test_id=$1 ORDER BY at DESC,id DESC LIMIT 100',
+            [id],
+          )
+        : [],
       variants,
       observations,
       calculation: await this.report(id),
@@ -183,8 +280,12 @@ export class AbService {
   async report(id: string, em = db.manager) {
     const [t] = await em.query('SELECT * FROM ab_tests WHERE id=$1', [id]);
     if (!t) throw new NotFoundException();
+    const [plan] = await em.query('SELECT * FROM ab_plans WHERE test_id=$1', [
+      id,
+    ]);
+    if (plan) return this.engine.result(t, plan, em);
     const rows = await em.query(
-      'SELECT v.id,v.label,COALESCE(sum(o.impressions),0)::int AS impressions,COALESCE(sum(o.clicks),0)::int AS clicks,COALESCE(sum(o.spend),0)::float AS spend,COALESCE(sum(o.orders),0)::int AS orders FROM ab_variants v LEFT JOIN ab_observations o ON o.variant_id=v.id WHERE v.test_id=$1 GROUP BY v.id ORDER BY v.sort_order,v.id',
+      'SELECT v.id,v.label,v.image_url,v.image_path,v.upload_status,COALESCE(sum(o.impressions),0)::int AS impressions,COALESCE(sum(o.clicks),0)::int AS clicks,COALESCE(sum(o.spend),0)::float AS spend,COALESCE(sum(o.orders),0)::int AS orders FROM ab_variants v LEFT JOIN ab_observations o ON o.variant_id=v.id WHERE v.test_id=$1 GROUP BY v.id ORDER BY v.sort_order,v.id',
       [id],
     );
     return {
@@ -211,6 +312,12 @@ export class AbService {
         .strict(),
       body,
     );
+    if (
+      (await db.query('SELECT 1 FROM ab_plans WHERE test_id=$1', [id])).length
+    )
+      throw new BadRequestException(
+        'План фиксируется при создании. Для другого расписания создайте новый тест.',
+      );
     return this.locked(id, async (t, em) => {
       if (['completed', 'insufficient'].includes(t.status))
         throw new ConflictException('Тест завершён');
@@ -258,9 +365,15 @@ export class AbService {
           if (!old) throw new NotFoundException('Вариант не найден');
         } else if (
           (await em.query('SELECT id FROM ab_variants WHERE test_id=$1', [id]))
-            .length >= 20
+            .length >=
+          ((await em.query('SELECT 1 FROM ab_plans WHERE test_id=$1', [id]))
+            .length
+            ? 5
+            : 20)
         )
-          throw new BadRequestException('Не больше 20 вариантов');
+          throw new BadRequestException(
+            'Достигнут лимит фотографий для этого теста',
+          );
         if (file) {
           if (
             !['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)
@@ -270,10 +383,19 @@ export class AbService {
           try {
             const decoder = sharp(file.buffer, { limitInputPixels: 40000000 });
             const meta = await decoder.metadata();
+            if (
+              (await em.query('SELECT 1 FROM ab_plans WHERE test_id=$1', [id]))
+                .length &&
+              ((meta.width || 0) < 700 || (meta.height || 0) < 900)
+            )
+              throw new BadRequestException(
+                'Фото должно быть не меньше 700 × 900 пикселей',
+              );
             if (!['png', 'jpeg', 'webp'].includes(meta.format || ''))
               throw new Error();
             bytes = await decoder.rotate().webp().toBuffer();
-          } catch {
+          } catch (e) {
+            if (e instanceof BadRequestException) throw e;
             throw new BadRequestException(
               'Повреждённое или недопустимое изображение',
             );
@@ -403,6 +525,10 @@ export class AbService {
     }
   }
   async transition(id: string, action: string, body: unknown = {}) {
+    if (
+      (await db.query('SELECT 1 FROM ab_plans WHERE test_id=$1', [id])).length
+    )
+      return this.engine.command(id, action, body);
     return this.locked(id, async (t, em) => {
       if (action === 'pause') {
         if (t.status !== 'running')
@@ -432,6 +558,15 @@ export class AbService {
         (action === 'resume' && t.status !== 'paused')
       )
         throw new ConflictException('Старт только из draft/paused');
+      if (
+        (
+          await em.query(
+            "SELECT 1 FROM ab_plans WHERE product_id=$1 AND status IN ('scheduled','running','paused','restoring','needs_review')",
+            [t.product_id],
+          )
+        ).length
+      )
+        throw new ConflictException('Товар зарезервирован планом тестирования');
       const today = moscowDate(new Date());
       if (t.end_date && t.end_date < today)
         throw new BadRequestException('Дата окончания в прошлом');
@@ -480,6 +615,10 @@ export class AbService {
     });
   }
   async tick(id: string, now = new Date()) {
+    if (
+      (await db.query('SELECT 1 FROM ab_plans WHERE test_id=$1', [id])).length
+    )
+      return this.engine.tick(id, now);
     return this.locked(id, async (t, em) => {
       if (t.status !== 'running') return { skipped: 'Тест не running' };
       if (t.end_date && moscowDate(now) > t.end_date) {
@@ -709,10 +848,10 @@ export class AbService {
       }
     });
   }
-  @Cron('*/15 * * * *', { timeZone: 'Europe/Moscow' }) async scheduled() {
+  @Cron('*/1 * * * *', { timeZone: 'Europe/Moscow' }) async scheduled() {
     if (env.CRON_ENABLED !== 'true') return;
     for (const t of await db.query(
-      "SELECT id FROM ab_tests WHERE status='running'",
+      "SELECT id FROM ab_tests WHERE status='running' ORDER BY updated_at ASC",
     )) {
       try {
         await this.tick(t.id);

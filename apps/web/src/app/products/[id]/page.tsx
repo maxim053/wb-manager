@@ -1,4 +1,5 @@
 'use client';
+import { AssetImage } from '../../../components/asset-image';
 import { ErrorState, Spinner, Button } from '../../../components/ui';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -55,7 +56,7 @@ export default function Card() {
           <div className="form-grid">
             <div className="panel">
               {p.photos[photo] ? (
-                <img
+                <AssetImage
                   src={p.photos[photo]}
                   alt={p.name || 'Товар'}
                   style={{ width: '100%', height: 350, objectFit: 'contain' }}
@@ -63,15 +64,16 @@ export default function Card() {
               ) : (
                 <p>Фото отсутствуют</p>
               )}
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div className="product-thumbnails">
                 {p.photos.map((src, i) => (
                   <Button
                     key={src + i}
                     className="quiet"
+                    aria-pressed={photo === i}
                     aria-label={`Фото ${i + 1}`}
                     onClick={() => setPhoto(i)}
                   >
-                    <img
+                    <AssetImage
                       src={src}
                       width={45}
                       height={55}

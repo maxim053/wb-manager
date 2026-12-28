@@ -22,6 +22,9 @@ import { AbService } from './service';
 @RequirePermission('ab_tests', 'view')
 export class AbController {
   constructor(@Inject(AbService) private service: AbService) {}
+  @Get('catalog') catalog(@Query() q: unknown) {
+    return this.service.catalog(q);
+  }
   @Get() list(@Query() q: unknown) {
     return this.service.list(q);
   }
@@ -88,10 +91,17 @@ export class AbController {
       type: 'image/webp',
     });
   }
+  @Post(':id/restore') @RequirePermission('ab_tests', 'edit') restore(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.transition(id, 'restore', body);
+  }
   @Post(':id/start') @RequirePermission('ab_tests', 'edit') start(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ) {
-    return this.service.transition(id, 'start');
+    return this.service.transition(id, 'start', body);
   }
   @Post(':id/pause') @RequirePermission('ab_tests', 'edit') pause(
     @Param('id', ParseUUIDPipe) id: string,
@@ -100,8 +110,9 @@ export class AbController {
   }
   @Post(':id/resume') @RequirePermission('ab_tests', 'edit') resume(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ) {
-    return this.service.transition(id, 'resume');
+    return this.service.transition(id, 'resume', body);
   }
   @Post(':id/complete') @RequirePermission('ab_tests', 'edit') complete(
     @Param('id', ParseUUIDPipe) id: string,

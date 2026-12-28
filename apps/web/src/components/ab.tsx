@@ -1,5 +1,7 @@
 'use client';
-import { StatusBadge } from './ui';
+import { AssetImage } from './asset-image';
+import { Badge, Icon, Table } from './ui';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAuth } from './auth';
 export const statusNames: Record<string, string> = {
@@ -35,12 +37,15 @@ export function useAbAccess() {
 export function VariantImage({
   testId,
   variant,
+  compact = false,
 }: {
   testId: string;
   variant: any;
+  compact?: boolean;
 }) {
   const [src, setSrc] = useState(variant.image_url || '');
   useEffect(() => {
+    setSrc(variant.image_url || '');
     if (!variant.image_path) return;
     const controller = new AbortController();
     let url = '';
@@ -67,75 +72,209 @@ export function VariantImage({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [testId, variant.id, variant.image_path]);
+  }, [testId, variant.id, variant.image_path, variant.image_url]);
   return src ? (
-    <img
+    <AssetImage
       src={src}
       alt={variant.label}
-      style={{ width: '100%', height: 180, objectFit: 'contain' }}
+      style={{
+        width: compact ? 48 : '100%',
+        height: compact ? 60 : 180,
+        objectFit: 'contain',
+      }}
     />
   ) : (
-    <p>Изображение не загружено</p>
+    <span className="ab-no-photo">Нет фото</span>
   );
 }
-export function Calculation({ calc }: { calc: any }) {
+
+export const shortStrategy = (strategy: string) =>
+  strategy === 'daily' ? 'По дням' : 'По показам';
+export const formatCtr = (value: number | null | undefined) =>
+  value == null
+    ? '—'
+    : value.toLocaleString('ru-RU', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }) + '%';
+export function TestStatus({ status }: { status: string }) {
+  const names: Record<string, string> = {
+    draft: 'Черновик',
+    scheduled: 'Запланирован',
+    running: 'Идёт тест',
+    paused: 'На паузе',
+    restoring: 'Возврат обложки',
+    needs_review: 'Нужна проверка',
+    completed: 'Завершён',
+    stopped: 'Остановлен',
+    insufficient: 'Недостаточно данных',
+  };
+  return (
+    <Badge
+      tone={
+        status === 'needs_review'
+          ? 'danger'
+          : status === 'completed'
+            ? 'success'
+            : ['running', 'scheduled'].includes(status)
+              ? 'accent'
+              : ['restoring', 'insufficient'].includes(status)
+                ? 'warning'
+                : 'neutral'
+      }
+    >
+      {names[status] || '—'}
+    </Badge>
+  );
+}
+export function StrategyCards({
+  value,
+  onChange,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
+  const options = [
+    {
+      value: 'daily',
+      title: 'Сравнить по дням',
+      description: 'Каждый день — одна обложка, в одинаковые часы.',
+      icon: 'ab_tests',
+    },
+    {
+      value: 'impressions',
+      title: 'Сравнить по показам',
+      description: 'Выравниваем показы и чередуем фотографии в течение дня.',
+      icon: 'sync',
+    },
+  ];
+  return (
+    <div className="ab-strategies">
+      {options.map((o) => {
+        const content = (
+          <>
+            <span className="module-icon">
+              <Icon name={o.icon} />
+            </span>
+            <span>
+              <strong>{o.title}</strong>
+              <small>{o.description}</small>
+            </span>
+          </>
+        );
+        return onChange ? (
+          <button
+            className={'ab-strategy ' + (value === o.value ? 'selected' : '')}
+            type="button"
+            key={o.value}
+            aria-pressed={value === o.value}
+            onClick={() => onChange(o.value)}
+          >
+            {content}
+          </button>
+        ) : (
+          <Link
+            className="ab-strategy"
+            key={o.value}
+            href={'/ab-tests/new?strategy=' + o.value}
+          >
+            {content}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+export function Calculation({
+  calc,
+  testId,
+  variants = [],
+  finished = false,
+}: {
+  calc: any;
+  testId: string;
+  variants?: any[];
+  finished?: boolean;
+}) {
   if (!calc) return null;
+  const winner = finished ? calc.winner_variant_id : null;
   return (
     <section className="panel">
-      <h2>CTR и интервалы Уилсона</h2>
-      <StatusBadge status={calc.status} />
-      <p>{calc.reason}</p>
-      {calc.variants.map((v: any) => (
-        <div key={v.id} style={{ margin: '18px 0' }}>
-          <b>
-            {v.label}: {v.ctr === null ? '—' : v.ctr.toFixed(2) + '%'}
-          </b>
+      <h2>Результаты по фото</h2>
+      <p className="ab-section-note">
+        CTR — доля переходов от показов. Интервал отражает неопределённость
+        оценки.
+      </p>
+      <div className={'ab-result-summary ' + (winner ? 'is-winner' : '')}>
+        <Icon name={winner ? 'ab_tests' : 'grid'} />
+        <div>
+          <strong>
+            {winner
+              ? 'Выбран победитель: ' +
+                calc.variants.find((v: any) => v.id === winner)?.label
+              : !finished
+                ? 'Собираем данные'
+                : calc.status === 'stopped'
+                  ? 'Тест остановлен'
+                  : calc.status === 'insufficient'
+                    ? 'Данных пока недостаточно'
+                    : 'Однозначного победителя нет'}
+          </strong>
           <small>
-            {v.impressions} показов · {v.clicks} кликов ·{' '}
-            {v.ci_low === null
-              ? 'Нет интервала'
-              : `${v.ci_low.toFixed(2)}–${v.ci_high.toFixed(2)}%`}
+            {!finished
+              ? 'Итог появится после завершения теста.'
+              : calc.reason?.replaceAll(
+                  'min_impressions',
+                  'минимального числа показов',
+                )}
           </small>
-          {v.ci_low !== null && (
-            <div
-              aria-label={`Интервал ${v.label}`}
-              style={{
-                height: 12,
-                background: '#ece7f7',
-                position: 'relative',
-                marginTop: 8,
-              }}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  height: 12,
-                  background: 'var(--accent-2)',
-                  left: v.ci_low + '%',
-                  width: Math.max(0.3, v.ci_high - v.ci_low) + '%',
-                }}
-              />
-            </div>
-          )}
         </div>
-      ))}
-      {calc.winner_variant_id && (
-        <p>
-          <b>
-            Победитель:{' '}
-            {
-              calc.variants.find((v: any) => v.id === calc.winner_variant_id)
-                ?.label
-            }
-          </b>
-        </p>
-      )}
-      {calc.comparisons.map((c: any) => (
-        <p key={c.b}>
-          Разница CTR: {c.difference_pp?.toFixed(2) ?? '—'} п.п. ·{' '}
-          {c.overlap ? 'Интервалы пересекаются' : 'Без пересечения'}
-        </p>
-      ))}
+      </div>
+      <Table className="ab-results-table">
+        <thead>
+          <tr>
+            <th>Фотография</th>
+            <th>Показы</th>
+            <th>Переходы</th>
+            <th>CTR</th>
+            <th>Интервал</th>
+          </tr>
+        </thead>
+        <tbody>
+          {calc.variants.map((v: any) => (
+            <tr key={v.id} className={winner === v.id ? 'ab-winner-row' : ''}>
+              <td>
+                <div className="ab-photo-cell">
+                  <VariantImage
+                    testId={testId}
+                    variant={variants.find((x) => x.id === v.id) || v}
+                    compact
+                  />
+                  <span>
+                    {v.label}
+                    {winner === v.id && <small>Победитель</small>}
+                    {calc.candidate_ids?.includes(v.id) && (
+                      <small>Кандидат на повторный тест</small>
+                    )}
+                  </span>
+                </div>
+              </td>
+              <td>
+                {v.impressions ? v.impressions.toLocaleString('ru-RU') : '—'}
+              </td>
+              <td>{v.impressions ? v.clicks.toLocaleString('ru-RU') : '—'}</td>
+              <td>
+                <strong>{formatCtr(v.ctr)}</strong>
+              </td>
+              <td>
+                {v.ci_low == null
+                  ? '—'
+                  : `${formatCtr(v.ci_low)} – ${formatCtr(v.ci_high)}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
     </section>
   );
 }

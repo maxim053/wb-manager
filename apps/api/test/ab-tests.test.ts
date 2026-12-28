@@ -194,10 +194,19 @@ describe('AB HTTP and PostgreSQL', () => {
   });
   it('no access and view cannot mutate; edit starts', async () => {
     expect((await req('/ab-tests', user)).status).toBe(403);
+    expect((await req('/ab-tests/catalog', user)).status).toBe(403);
     await req(`/users/${uid}/access`, admin, 'PUT', {
       access: [{ module_code: 'ab_tests', level: 'view' }],
     });
     expect((await req(`/ab-tests/${id}`, user)).status).toBe(200);
+    expect((await req('/ab-tests/catalog', user)).status).toBe(200);
+    expect(
+      (
+        await req(`/ab-tests/${id}/restore`, user, 'POST', {
+          confirm_restore: true,
+        })
+      ).status,
+    ).toBe(403);
     expect((await req(`/ab-tests/${id}/start`, user, 'POST')).status).toBe(403);
     expect((await req(`/ab-tests/${id}/complete`, user, 'POST')).status).toBe(
       403,

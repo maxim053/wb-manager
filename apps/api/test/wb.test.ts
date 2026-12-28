@@ -59,3 +59,33 @@ describe('WB adapters', () => {
     expect(logs.join()).not.toMatch(/secret|hidden|password/);
   });
 });
+it('media timeouts and 5xx are never replayed; 429 retains Retry-After', async () => {
+  const options = {
+    baseUrl: 'https://content-api.wildberries.ru',
+    token: 'test',
+    intervalMs: 0,
+    fullstatsCooldownMs: 0,
+    mediaCooldownMs: 0,
+    timeoutMs: 1000,
+    logger: { log: () => {}, error: () => {} },
+    now: () => 1000,
+  };
+  for (const mode of ['timeout', 'server', 'limit']) {
+    const fetcher = vi.fn().mockImplementation(async () => {
+      if (mode === 'timeout') throw new Error('timeout');
+      return new Response('', {
+        status: mode === 'server' ? 503 : 429,
+        headers: { 'Retry-After': '7200' },
+      });
+    });
+    const t = new WbTransport({ ...options, fetch: fetcher });
+    await expect(
+      t.request('POST', '/content/v3/media/file', {}, 'media'),
+    ).rejects.toMatchObject(
+      mode === 'limit'
+        ? { code: 'WB_RATE_LIMIT', retryAt: 7201000 }
+        : { code: 'WB_UNAVAILABLE' },
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  }
+});

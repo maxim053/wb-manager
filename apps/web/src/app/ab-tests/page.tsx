@@ -1,49 +1,49 @@
 'use client';
 import {
   ErrorState,
-  Table,
-  FilterBar,
   Pagination,
   Spinner,
-  StatusBadge,
   Button,
-  Select,
+  Input,
+  Badge,
 } from '../../components/ui';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Shell } from '../../components/shell';
-import { useAbAccess, statusNames, strategyName } from '../../components/ab';
+import {
+  useAbAccess,
+  StrategyCards,
+  TestStatus,
+  VariantImage,
+  shortStrategy,
+  formatCtr,
+} from '../../components/ab';
 export default function Tests() {
   const { api, view, edit } = useAbAccess();
-  const [items, setItems] = useState<any[]>([]);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<any[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(''),
+    [revision, setRevision] = useState(0),
+    [search, setSearch] = useState(''),
+    [tab, setTab] = useState('all'),
+    [page, setPage] = useState(1);
   useEffect(() => {
     if (!view) return;
     let active = true;
     setLoading(true);
     (async () => {
       const all: any[] = [];
-      for (let next = 1; ; next++) {
-        const d = await api<any>(
-          `/ab-tests?page=${next}&limit=100${status ? '&status=' + status : ''}`,
-        );
-        if (!active) return { items: [] };
+      for (let page = 1; ; page++) {
+        const d = await api<any>(`/ab-tests?page=${page}&limit=100`);
+        if (!active) return;
         all.push(...d.items);
-        if (all.length >= d.total || !d.items.length) return { items: all };
+        if (all.length >= d.total || !d.items.length) break;
+      }
+      if (active) {
+        setItems(all);
+        setError('');
       }
     })()
-      .then((d) => {
-        if (active) {
-          setItems(d.items);
-
-          setError('');
-        }
-      })
       .catch((e) => {
         if (active) setError(e.message);
       })
@@ -53,115 +53,166 @@ export default function Tests() {
     return () => {
       active = false;
     };
-  }, [view, api, status]);
-  const filtered = items.filter((t) =>
-    [t.name, t.product_name, t.nm_id, t.wb_campaign_id].some((v) =>
-      String(v || '')
-        .toLocaleLowerCase('ru')
-        .includes(search.toLocaleLowerCase('ru')),
-    ),
+  }, [api, view, revision]);
+  const state = (t: any) => t.execution_status || t.status;
+  const isActive = (t: any) =>
+    ['scheduled', 'running', 'paused', 'restoring', 'needs_review'].includes(
+      state(t),
+    );
+  const filtered = items.filter(
+    (t) =>
+      (tab === 'all' ||
+        (tab === 'active'
+          ? isActive(t)
+          : tab === 'draft'
+            ? state(t) === 'draft'
+            : ['completed', 'insufficient', 'stopped'].includes(state(t)))) &&
+      [t.name, t.product_name, t.nm_id].some((v) =>
+        String(v || '')
+          .toLocaleLowerCase('ru')
+          .includes(search.toLocaleLowerCase('ru')),
+      ),
   );
-  const total = filtered.length;
   return (
     <Shell module="ab_tests">
-      <p className="eyebrow">ЭКСПЕРИМЕНТЫ С ОБЛОЖКАМИ</p>
-      <div className="title-row">
-        <h1>A/B-тесты обложек</h1>
-        {edit && (
-          <Link href="/ab-tests/new">
-            <Button>Создать тест</Button>
-          </Link>
-        )}
-      </div>
-      <p>Сравнивайте CTR, объём выборки и неопределённость результата.</p>
-      <FilterBar>
-        <label>
-          Поиск
-          <input
-            aria-label="Поиск тестов"
-            placeholder="Название, товар или кампания"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-        <label>
-          Статус
-          <Select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Все</option>
-            {['draft', 'running', 'paused', 'completed', 'insufficient'].map(
-              (s) => (
-                <option key={s} value={s}>
-                  {statusNames[s]}
-                </option>
-              ),
-            )}
-          </Select>
-        </label>
-      </FilterBar>
-      {error && <ErrorState message={error} />}
-      {loading ? (
-        <Spinner />
-      ) : !filtered.length ? (
-        <div className="empty">
-          <h2>Тесты не найдены</h2>
-          <p>Создайте тест или измените фильтры.</p>
+      <div className="ab-studio">
+        <div className="title-row">
+          <div>
+            <p className="eyebrow">РАБОТА С ОБЛОЖКАМИ</p>
+            <h1>A/B-тесты</h1>
+            <p>Выберите фото, сравните отклик и сохраните решение.</p>
+          </div>
+          {edit && (
+            <Link className="button primary" href="/ab-tests/new">
+              Новый тест
+            </Link>
+          )}
         </div>
-      ) : (
-        <div className="panel table-wrap">
-          <Table>
-            <thead>
-              <tr>
-                <th>Тест / товар</th>
-                <th>Кампания</th>
-                <th>Стратегия</th>
-                <th>Статус / период</th>
-                <th>CTR</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.slice((page - 1) * 10, page * 10).map((t) => (
-                <tr key={t.id}>
-                  <td>
-                    <Link href={`/ab-tests/${t.id}`}>
-                      <b>{t.name} ↗</b>
-                    </Link>
-                    <small>
-                      {t.nm_id} · {t.product_name}
-                    </small>
-                  </td>
-                  <td>{t.wb_campaign_id || '—'}</td>
-                  <td>{strategyName(t.strategy)}</td>
-                  <td>
-                    <StatusBadge status={t.status} />
-                    <small>
-                      {t.start_date?.slice(0, 10) || '—'} —{' '}
-                      {t.end_date?.slice(0, 10) || '—'}
-                    </small>
-                  </td>
-                  <td>
-                    {t.calculation.variants.map((v: any) => (
-                      <small key={v.id}>
-                        {v.label}:{' '}
-                        {v.ctr === null ? '—' : v.ctr.toFixed(2) + '%'}
-                      </small>
-                    ))}
-                  </td>
-                </tr>
+        {edit && <StrategyCards />}
+        <section className="panel ab-catalog">
+          <div className="title-row">
+            <div>
+              <h2>
+                Ваши тесты <Badge>{items.length}</Badge>
+              </h2>
+              <small>Фото, CTR и состояние — всё главное рядом.</small>
+            </div>
+            <Button
+              variant="ghost"
+              onClick={() => setRevision((v) => v + 1)}
+              disabled={loading}
+            >
+              Обновить
+            </Button>
+          </div>
+          <div className="ab-list-tools">
+            <div className="ab-tabs" role="group" aria-label="Фильтр тестов">
+              {[
+                ['all', 'Все'],
+                ['active', `В работе · ${items.filter(isActive).length}`],
+                ['draft', 'Черновики'],
+                ['done', 'Завершённые'],
+              ].map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={tab === value}
+                  onClick={() => {
+                    setTab(value);
+                    setPage(1);
+                  }}
+                >
+                  {label}
+                </button>
               ))}
-            </tbody>
-          </Table>
-        </div>
-      )}
-      <Pagination page={page} total={total} limit={10} onChange={setPage} />
+            </div>
+            <Input
+              aria-label="Поиск тестов"
+              placeholder="Название или артикул"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          {error && (
+            <ErrorState
+              message={error}
+              retry={() => setRevision((v) => v + 1)}
+            />
+          )}
+          {loading ? (
+            <Spinner />
+          ) : !filtered.length ? (
+            <div className="empty">
+              <h2>
+                {items.length
+                  ? 'По запросу ничего не найдено'
+                  : 'Пока нет тестов'}
+              </h2>
+              <p>
+                {items.length
+                  ? 'Измените поиск или фильтр.'
+                  : 'Начните с двух фотографий одного товара.'}
+              </p>
+              {edit && !items.length && (
+                <Link className="button" href="/ab-tests/new">
+                  Создать первый тест
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="ab-test-list">
+              {filtered.slice((page - 1) * 6, page * 6).map((t) => (
+                <Link
+                  className="ab-test-card"
+                  href={`/ab-tests/${t.id}`}
+                  key={t.id}
+                >
+                  <div className="ab-test-heading">
+                    <div>
+                      <h3>{t.name}</h3>
+                      <small>
+                        {t.product_name || 'Товар'} · {t.nm_id} ·{' '}
+                        {shortStrategy(t.strategy)}
+                      </small>
+                    </div>
+                    <TestStatus status={state(t)} />
+                  </div>
+                  <div className="ab-cover-strip">
+                    {t.calculation.variants.slice(0, 5).map((v: any) => (
+                      <div className="ab-cover-mini" key={v.id}>
+                        <VariantImage testId={t.id} variant={v} compact />
+                        <div>
+                          <small>{v.label}</small>
+                          <strong>{formatCtr(v.ctr)}</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="ab-test-footer">
+                    <span>
+                      {t.schedule
+                        ? `${t.schedule.first_day} · ${t.schedule.start_hour}:00–${t.schedule.end_hour}:00 МСК`
+                        : t.start_date
+                          ? `Начат ${t.start_date.slice(0, 10)}`
+                          : 'Готовится к запуску'}
+                    </span>
+                    <b>Открыть тест</b>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+          <Pagination
+            page={page}
+            total={filtered.length}
+            limit={6}
+            onChange={setPage}
+          />
+        </section>
+      </div>
     </Shell>
   );
 }

@@ -113,7 +113,7 @@ export default function NewCase() {
           </div>
           <h2>Конкуренты</h2>
           {competitors.map((c, i) => (
-            <div className="form-grid" key={i}>
+            <div className="form-grid competitor-fields" key={i}>
               <label>
                 Артикул конкурента
                 <Input
@@ -168,18 +168,22 @@ export default function NewCase() {
               </Button>
             </div>
           ))}
-          <Button
-            type="button"
-            onClick={() =>
-              setCompetitors((a) => [
-                ...a,
-                { nm_id: '', name: '', kind: 'direct' },
-              ])
-            }
-          >
-            Добавить конкурента
-          </Button>{' '}
-          <Button disabled={busy}>{busy ? 'Создание…' : 'Создать кейс'}</Button>
+          <div className="actions">
+            <Button
+              type="button"
+              onClick={() =>
+                setCompetitors((a) => [
+                  ...a,
+                  { nm_id: '', name: '', kind: 'direct' },
+                ])
+              }
+            >
+              Добавить конкурента
+            </Button>{' '}
+            <Button disabled={busy}>
+              {busy ? 'Создание…' : 'Создать кейс'}
+            </Button>
+          </div>
         </form>
       )}
     </Shell>

@@ -1,3 +1,4 @@
+import { reserveWbRequest, deferWbRequest } from './gate';
 import { z } from 'zod';
 import cardsFixture from './fixtures/cards.json';
 import cardFixture from './fixtures/card.json';
@@ -72,6 +73,17 @@ export class WbContentClient {
       fullstatsCooldownMs: env.WB_FULLSTATS_COOLDOWN_SECONDS * 1000,
       mediaCooldownMs: env.WB_MEDIA_COOLDOWN_SECONDS * 1000,
       timeoutMs: env.WB_REQUEST_TIMEOUT_MS,
+      beforeRequest: this.mock
+        ? undefined
+        : async (_path, group) => {
+            if (group === 'media')
+              await reserveWbRequest('media', env.WB_MEDIA_COOLDOWN_SECONDS);
+          },
+      onRateLimit: this.mock
+        ? undefined
+        : async (_path, group, until) => {
+            if (group === 'media') await deferWbRequest('media', until);
+          },
       ...options,
     });
   }

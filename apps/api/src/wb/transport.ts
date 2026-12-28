@@ -13,6 +13,7 @@ export class WbError extends Error {
     public readonly code: WbErrorCode,
     message: string,
     public readonly status?: number,
+    public readonly retryAt?: number,
   ) {
     super(message);
     this.name = 'WbError';
@@ -33,6 +34,12 @@ export interface TransportOptions {
   logger?: WbLogger;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  beforeRequest?: (path: string, group: RequestGroup) => Promise<void>;
+  onRateLimit?: (
+    path: string,
+    group: RequestGroup,
+    until: number,
+  ) => Promise<void>;
 }
 export type RequestGroup = 'default' | 'fullstats' | 'media';
 
@@ -84,6 +91,7 @@ export class WbTransport {
     const safeUrl = url.origin + url.pathname;
     let retryAt = 0;
     for (let attempt = 1; attempt <= 3; attempt++) {
+      await this.options.beforeRequest?.(url.pathname, group);
       const wait =
         Math.max(this.nextRequest, this.nextGroup[group], retryAt) - this.now();
       if (wait > 0) await this.sleep(wait);
@@ -127,7 +135,7 @@ export class WbTransport {
             code: 'WB_UNAVAILABLE',
           }),
         );
-        if (attempt === 3)
+        if (attempt === 3 || group === 'media')
           throw new WbError(
             'WB_UNAVAILABLE',
             'WB временно недоступен. Повторите позже.',
@@ -163,7 +171,7 @@ export class WbTransport {
       }
       this.logger.error(record);
       await response.body?.cancel();
-      if ((response.status === 429 || response.status >= 500) && attempt < 3) {
+      if (response.status === 429 || response.status >= 500) {
         const header = response.headers.get('Retry-After');
         const seconds = header === null ? NaN : Number(header);
         const retryAfter =
@@ -173,7 +181,24 @@ export class WbTransport {
               ? Math.max(0, seconds * 1000)
               : Math.max(0, Date.parse(header) - this.now()) || 0;
         retryAt = this.now() + Math.max(1000 * 2 ** (attempt - 1), retryAfter);
-        continue;
+        if (response.status === 429) {
+          const until = Math.max(retryAt, this.nextGroup[group]);
+          await this.options.onRateLimit?.(url.pathname, group, until);
+          if (
+            group === 'media' ||
+            (this.options.onRateLimit &&
+              (group === 'fullstats' ||
+                url.pathname === '/api/advert/v3/adverts'))
+          )
+            throw new WbError(
+              'WB_RATE_LIMIT',
+              'Лимит WB исчерпан. Повторите позже.',
+              429,
+              until,
+            );
+        }
+        // A media write may have succeeded despite a timeout/5xx: never replay it.
+        if (attempt < 3 && group !== 'media') continue;
       }
       const status = response.status;
       throw new WbError(

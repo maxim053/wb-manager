@@ -13,7 +13,8 @@
     "dev:api": "npm run dev -w @wb/api",
     "dev:web": "npm run dev -w @wb/web",
     "extension:build": "node extension/build.mjs",
-    "seed": "npm run seed -w @wb/api"
+    "seed": "npm run seed -w @wb/api",
+    "seed:showcase": "npm run seed:showcase -w @wb/api"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

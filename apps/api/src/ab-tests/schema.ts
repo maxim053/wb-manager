@@ -1,3 +1,4 @@
+import { planSchema } from './plan';
 import { z } from 'zod';
 import { BadRequestException } from '@nestjs/common';
 export const imageUrl = z.url().refine((v) => {
@@ -34,6 +35,7 @@ export const createSchema = z
     product_id: z.uuid(),
     campaign_id: z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,14}$/)]),
     variants: z.array(variantSchema).min(2).max(20),
+    schedule: planSchema.optional(),
   })
   .strict();
 export function parse<T>(s: z.ZodType<T>, v: unknown) {

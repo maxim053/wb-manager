@@ -1,3 +1,4 @@
+import { AbPlans1730000005000 } from './migrations/1730000005000-AbPlans';
 import { CardCompare1730000004000 } from './migrations/1730000004000-CardCompare';
 import { Sync1730000003000 } from './migrations/1730000003000-Sync';
 import { AbTests1730000002000 } from './migrations/1730000002000-AbTests';
@@ -16,6 +17,7 @@ export const db = new DataSource({
     AbTests1730000002000,
     Sync1730000003000,
     CardCompare1730000004000,
+    AbPlans1730000005000,
   ],
   extra: { connectionTimeoutMillis: 3000 },
 });

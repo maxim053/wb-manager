@@ -174,19 +174,21 @@ function FilePanel({
               </label>
             ))}
           </div>
-          <Button
-            disabled={busy || mapping.nm_id === undefined}
-            onClick={() => void confirm()}
-          >
-            {busy ? 'Импорт…' : 'Подтвердить сопоставление и импорт'}
-          </Button>{' '}
-          <Button
-            disabled={busy}
-            className="quiet"
-            onClick={() => void act(`/files/${file.id}`, 'DELETE')}
-          >
-            Удалить файл и строки
-          </Button>
+          <div className="actions">
+            <Button
+              disabled={busy || mapping.nm_id === undefined}
+              onClick={() => void confirm()}
+            >
+              {busy ? 'Импорт…' : 'Подтвердить сопоставление и импорт'}
+            </Button>{' '}
+            <Button
+              disabled={busy}
+              className="quiet"
+              onClick={() => void act(`/files/${file.id}`, 'DELETE')}
+            >
+              Удалить файл и строки
+            </Button>
+          </div>
         </>
       )}
     </details>
@@ -363,14 +365,18 @@ export default function Detail() {
                   defaultValue={data.next_step || ''}
                 />
               </label>
-              <Button disabled={busy}>Сохранить</Button>{' '}
-              <Button
-                type="button"
-                className="quiet"
-                onClick={() => setConclusion(draftText(data.calculation.draft))}
-              >
-                Подставить черновик вывода
-              </Button>
+              <div className="actions">
+                <Button disabled={busy}>Сохранить</Button>{' '}
+                <Button
+                  type="button"
+                  className="quiet"
+                  onClick={() =>
+                    setConclusion(draftText(data.calculation.draft))
+                  }
+                >
+                  Подставить черновик вывода
+                </Button>
+              </div>
             </form>
           ) : (
             <div className="panel">
@@ -390,6 +396,7 @@ export default function Detail() {
                 </p>
                 {edit && (
                   <form
+                    className="competitor-action"
                     onSubmit={(e) => {
                       e.preventDefault();
                       const reason = String(
@@ -508,15 +515,17 @@ export default function Detail() {
               act={act}
             />
           ))}
-          <Button
-            onClick={() =>
-              void api<any>(base + '/report')
-                .then(setReport)
-                .catch((e) => setError(e.message))
-            }
-          >
-            Сформировать отчёт
-          </Button>
+          <div className="section-actions">
+            <Button
+              onClick={() =>
+                void api<any>(base + '/report')
+                  .then(setReport)
+                  .catch((e) => setError(e.message))
+              }
+            >
+              Сформировать отчёт
+            </Button>
+          </div>
           <ComparisonReport report={report || data.calculation} />
         </>
       )}

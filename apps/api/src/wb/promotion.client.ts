@@ -1,3 +1,4 @@
+import { reserveWbRequest, deferWbRequest } from './gate';
 import { z } from 'zod';
 import { env } from '../env';
 import { ClientOptions } from './content.client';
@@ -48,6 +49,24 @@ export class WbPromotionClient {
       fullstatsCooldownMs: env.WB_FULLSTATS_COOLDOWN_SECONDS * 1000,
       mediaCooldownMs: env.WB_MEDIA_COOLDOWN_SECONDS * 1000,
       timeoutMs: env.WB_REQUEST_TIMEOUT_MS,
+      beforeRequest: this.mock
+        ? undefined
+        : async (path, group) => {
+            if (group === 'fullstats')
+              await reserveWbRequest(
+                'fullstats',
+                env.WB_FULLSTATS_COOLDOWN_SECONDS,
+              );
+            if (path === '/api/advert/v3/adverts')
+              await reserveWbRequest('campaign-details', 3600);
+          },
+      onRateLimit: this.mock
+        ? undefined
+        : async (path, group, until) => {
+            if (group === 'fullstats') await deferWbRequest('fullstats', until);
+            if (path === '/api/advert/v3/adverts')
+              await deferWbRequest('campaign-details', until);
+          },
       ...options,
     });
   }
@@ -62,6 +81,39 @@ export class WbPromotionClient {
         'WB вернул некорректный список кампаний',
       );
     return result.data;
+  }
+  async getCampaignDetails(ids: number[]) {
+    if (this.mock)
+      return campaigns.adverts
+        .flatMap((g) => g.advert_list)
+        .filter((c) => ids.includes(c.advertId))
+        .map((c) => ({
+          advertId: c.advertId,
+          status: 9,
+          settings: { name: c.name, paymentType: c.payment_type },
+          nms: c.nm_ids.map((nmId) => ({ nmId })),
+        }));
+    const result = await this.transport.request<unknown>(
+      'GET',
+      '/api/advert/v3/adverts?advertIds=' + ids.join(','),
+    );
+    const schema = z.object({
+      adverts: z.array(
+        z.object({
+          advertId: z.number().int(),
+          status: z.number().int(),
+          settings: z.object({ name: z.string(), paymentType: z.string() }),
+          nms: z.array(z.object({ nmId: z.number().int() })),
+        }),
+      ),
+    });
+    const parsed = schema.safeParse(result);
+    if (!parsed.success)
+      throw new WbError(
+        'WB_INVALID_RESPONSE',
+        'Некорректные сведения о кампании',
+      );
+    return parsed.data.adverts;
   }
   async getFullstats(campaignIds: number[], dateFrom: string, dateTo: string) {
     const result = z
@@ -81,7 +133,7 @@ export class WbPromotionClient {
         'Укажите 1–50 кампаний и период до 31 дня',
       );
     const query = new URLSearchParams({
-      ids: [...new Set(campaignIds)].join(','),
+      advertIds: [...new Set(campaignIds)].join(','),
       beginDate: dateFrom,
       endDate: dateTo,
     });
@@ -91,11 +143,13 @@ export class WbPromotionClient {
         )
       : await this.transport.request(
           'GET',
-          `/adv/v3/fullstats?${query}`,
+          `/api/advert/v4/fullstats?${query}`,
           undefined,
           'fullstats',
         );
-    const parsed = statsSchema.safeParse(data);
+    const parsed = statsSchema.safeParse(
+      this.mock ? data : normalizeFullstats(data),
+    );
     if (!parsed.success)
       throw new WbError(
         'WB_INVALID_RESPONSE',
@@ -103,4 +157,61 @@ export class WbPromotionClient {
       );
     return parsed.data;
   }
+}
+
+export function normalizeFullstats(data: unknown) {
+  const parsed = z
+    .object({
+      rows: z.array(
+        z.object({
+          advertId: z.number().int(),
+          nmId: z.number().int(),
+          date: z.string(),
+          conversionType: z.string(),
+          views: z.number().nonnegative(),
+          clicks: z.number().nonnegative(),
+          sum: z.number().nonnegative().default(0),
+          orders: z.number().nonnegative().default(0),
+        }),
+      ),
+    })
+    .safeParse(data);
+  if (!parsed.success)
+    throw new WbError(
+      'WB_INVALID_RESPONSE',
+      'Некорректный формат статистики WB',
+    );
+  const campaigns = new Map<number, any>();
+  for (const row of parsed.data.rows) {
+    if (row.conversionType !== 'direct') continue;
+    if (row.clicks > row.views)
+      throw new WbError('WB_INVALID_RESPONSE', 'Некорректные счётчики WB');
+    let c = campaigns.get(row.advertId);
+    if (!c) {
+      c = {
+        advertId: row.advertId,
+        views: 0,
+        clicks: 0,
+        sum: 0,
+        orders: 0,
+        days: [],
+      };
+      campaigns.set(row.advertId, c);
+    }
+    let day = c.days.find((d: any) => d.date === row.date);
+    if (!day) {
+      day = { date: row.date, apps: [{ appType: 0, nm: [] }] };
+      c.days.push(day);
+    }
+    let nm = day.apps[0].nm.find((n: any) => n.nmId === row.nmId);
+    if (!nm) {
+      nm = { nmId: row.nmId, views: 0, clicks: 0, sum: 0, orders: 0 };
+      day.apps[0].nm.push(nm);
+    }
+    for (const key of ['views', 'clicks', 'sum', 'orders'] as const) {
+      nm[key] += row[key];
+      c[key] += row[key];
+    }
+  }
+  return [...campaigns.values()];
 }

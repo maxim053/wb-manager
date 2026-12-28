@@ -96,7 +96,7 @@ export class SyncService {
           for (const item of group.advert_list) {
             fetched++;
             await q.query(
-              'INSERT INTO campaigns(wb_campaign_id,name,type,status,payment_type,daily_budget,raw,synced_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()) ON CONFLICT(wb_campaign_id) DO UPDATE SET name=excluded.name,type=excluded.type,status=excluded.status,payment_type=excluded.payment_type,daily_budget=excluded.daily_budget,raw=excluded.raw,synced_at=now(),updated_at=now()',
+              `INSERT INTO campaigns(wb_campaign_id,name,type,status,payment_type,daily_budget,raw,synced_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()) ON CONFLICT(wb_campaign_id) DO UPDATE SET name=COALESCE(excluded.name,campaigns.name),type=excluded.type,status=excluded.status,payment_type=COALESCE(excluded.payment_type,campaigns.payment_type),daily_budget=COALESCE(excluded.daily_budget,campaigns.daily_budget),raw=COALESCE(campaigns.raw,'{}'::jsonb)||excluded.raw,synced_at=now(),updated_at=now()`,
               [
                 String(item.advertId),
                 item.name ?? null,
@@ -111,6 +111,39 @@ export class SyncService {
           }
         await this.linkKnown(q);
         await q.commitTransaction();
+        // Refresh one metadata batch per permitted interval; keep existing links on failure.
+        try {
+          const pending = await q.query(
+            "SELECT wb_campaign_id FROM campaigns WHERE status='9' ORDER BY raw->>'details_at' NULLS FIRST,wb_campaign_id LIMIT 50",
+          );
+          if (pending.length) {
+            const details = await this.promotion.getCampaignDetails(
+              pending.map((c: any) => Number(c.wb_campaign_id)),
+            );
+            await q.startTransaction();
+            for (const c of details)
+              await q.query(
+                "UPDATE campaigns SET name=$1,status=$2,payment_type=$3,raw=COALESCE(raw,'{}'::jsonb)||$4::jsonb WHERE wb_campaign_id=$5",
+                [
+                  c.settings.name,
+                  String(c.status),
+                  c.settings.paymentType,
+                  JSON.stringify({
+                    nm_ids: c.nms.map((n) => n.nmId),
+                    details_at: new Date().toISOString(),
+                  }),
+                  String(c.advertId),
+                ],
+              );
+            await this.linkKnown(q);
+            await q.commitTransaction();
+          }
+        } catch {
+          if (q.isTransactionActive) await q.rollbackTransaction();
+          this.logger.warn(
+            'Campaign details deferred until next permitted request',
+          );
+        }
       } else {
         statsLock = (
           await q.query('SELECT pg_try_advisory_lock(749211) AS ok')
@@ -130,7 +163,9 @@ export class SyncService {
             throw new ConflictException('Выдерживается лимит fullstats WB');
         }
         const campaigns = await q.query(
-          "SELECT * FROM campaigns WHERE status='9' ORDER BY wb_campaign_id",
+          `SELECT c.* FROM campaigns c WHERE c.status='9'
+          ORDER BY EXISTS(SELECT 1 FROM ab_tests t JOIN ab_plans p ON p.test_id=t.id WHERE t.campaign_id=c.id AND p.status IN ('scheduled','running')) DESC,
+          (SELECT max(s.synced_at) FROM campaign_stats s WHERE s.campaign_id=c.id) ASC NULLS FIRST,c.wb_campaign_id LIMIT 50`,
         );
         const to = moscowDate(new Date()),
           from = moscowDate(new Date(Date.now() - 86400000));
@@ -152,10 +187,19 @@ export class SyncService {
         }
         await q.startTransaction();
         for (const c of campaigns) {
-          if (!all.has(c.wb_campaign_id)) continue;
           await q.query(
             'INSERT INTO campaign_stats(campaign_id,date_from,date_to,raw) VALUES($1,$2,$3,$4) ON CONFLICT(campaign_id,date_from,date_to) DO UPDATE SET raw=excluded.raw,synced_at=now()',
-            [c.id, from, to, JSON.stringify(all.get(c.wb_campaign_id))],
+            [
+              c.id,
+              from,
+              to,
+              JSON.stringify(
+                all.get(c.wb_campaign_id) || {
+                  advertId: Number(c.wb_campaign_id),
+                  days: [],
+                },
+              ),
+            ],
           );
           upserted++;
         }

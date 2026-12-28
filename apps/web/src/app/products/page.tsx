@@ -1,4 +1,5 @@
 'use client';
+import { AssetImage } from '../../components/asset-image';
 import {
   ErrorState,
   Table,
@@ -66,7 +67,9 @@ export default function Products() {
         method: 'POST',
         body: JSON.stringify({ nm_id }),
       });
-      window.location.assign(`/products/${p.id}`);
+      window.location.assign(
+        `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/products/${p.id}`,
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -150,7 +153,7 @@ export default function Products() {
           </div>
         ) : (
           <div className="table-wrap">
-            <Table>
+            <Table className="products-table">
               <thead>
                 <tr>
                   <th>Фото</th>
@@ -167,7 +170,7 @@ export default function Products() {
                   <tr key={p.id}>
                     <td>
                       {p.photos[0] ? (
-                        <img
+                        <AssetImage
                           src={p.photos[0]}
                           width={56}
                           height={70}
