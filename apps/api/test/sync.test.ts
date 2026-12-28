@@ -273,3 +273,205 @@ async function revertSync() {
     await db.undoLastMigration();
   await db.undoLastMigration();
 }
+
+it('fullstats cooldown uses success: 12:00 success, 12:30 deferred, 13:05 attempts again', async () => {
+  await service.runCampaigns();
+  const { WbPromotionClient } = require('../dist/wb/promotion.client.js');
+  const { env } = require('../dist/env.js');
+  const previous = env.WB_FULLSTATS_COOLDOWN_MINUTES;
+  env.WB_FULLSTATS_COOLDOWN_MINUTES = 60;
+  await db.query(
+    'UPDATE wb_fullstats_state SET last_success_at=NULL,retry_after_at=NULL',
+  );
+  let now = Date.parse('2031-01-01T12:00:00Z');
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      rows: [
+        {
+          advertId: 900001,
+          nmId: 100000003,
+          date: '2031-01-01',
+          conversionType: 'direct',
+          views: 100,
+          clicks: 5,
+        },
+      ],
+    }),
+  );
+  const client = () =>
+    new WbPromotionClient({
+      mock: false,
+      token: 'test-only',
+      fetch: fetcher,
+      now: () => now,
+      intervalMs: 0,
+      sleep: async () => {},
+      logger: { log: () => {}, error: () => {} },
+    });
+  const first = new SyncService(app.get(WbContentClient), client());
+  try {
+    const success = await first.run('fullstats', new Date(now));
+    expect(success.status).toBe('success');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    now = Date.parse('2031-01-01T12:30:00Z');
+    const skipped = await new SyncService(
+      app.get(WbContentClient),
+      client(),
+    ).run('fullstats', new Date(now));
+    expect(skipped).toMatchObject({
+      status: 'deferred',
+      reason: 'rate_limit',
+      error: null,
+    });
+    expect(new Date(skipped.next_allowed_at).toISOString()).toBe(
+      '2031-01-01T13:00:00.000Z',
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const history = await req('/sync/runs?entity=fullstats&limit=1');
+    expect(history.body[0].last_success.id).toBe(success.id);
+    expect(history.body[0].last_success.fetched).toBe(success.fetched);
+    now = Date.parse('2031-01-01T13:05:00Z');
+    expect((await first.run('fullstats', new Date(now))).status).toBe(
+      'success',
+    );
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    // A real error after the window must not move the success clock.
+    now = Date.parse('2031-01-01T14:06:00Z');
+    fetcher.mockImplementation(async () => new Response('', { status: 503 }));
+    const failed = await first.run('fullstats', new Date(now));
+    expect(failed.status).toBe('failed');
+    expect(failed.meta.source_unavailable).toBe(true);
+    expect(
+      new Date(
+        (await db.query('SELECT last_success_at FROM wb_fullstats_state'))[0]
+          .last_success_at,
+      ).toISOString(),
+    ).toBe('2031-01-01T13:05:00.000Z');
+    const attempts = fetcher.mock.calls.length;
+    now += 60000;
+    fetcher.mockImplementation(async () => Response.json({ rows: [] }));
+    expect((await first.run('fullstats', new Date(now))).status).toBe(
+      'success',
+    );
+    expect(fetcher).toHaveBeenCalledTimes(attempts + 1);
+  } finally {
+    env.WB_FULLSTATS_COOLDOWN_MINUTES = previous;
+    await db.query(
+      'UPDATE wb_fullstats_state SET last_success_at=NULL,retry_after_at=NULL',
+    );
+  }
+});
+it('429 honors Retry-After across clients without pretending it was a successful request', async () => {
+  await service.runCampaigns();
+  const { WbPromotionClient } = require('../dist/wb/promotion.client.js');
+  await db.query(
+    'UPDATE wb_fullstats_state SET last_success_at=NULL,retry_after_at=NULL',
+  );
+  let now = Date.parse('2031-02-01T12:00:00Z');
+  const fetcher = vi.fn(
+    async () =>
+      new Response('', { status: 429, headers: { 'Retry-After': '7200' } }),
+  );
+  const options = {
+    mock: false,
+    token: 'test-only',
+    fetch: fetcher,
+    now: () => now,
+    intervalMs: 0,
+    logger: { log: () => {}, error: () => {} },
+  };
+  try {
+    const deferred = await new SyncService(
+      app.get(WbContentClient),
+      new WbPromotionClient(options),
+    ).run('fullstats', new Date(now));
+    expect(deferred.status).toBe('deferred');
+    expect(new Date(deferred.next_allowed_at).toISOString()).toBe(
+      '2031-02-01T14:00:00.000Z',
+    );
+    expect(
+      (await db.query('SELECT last_success_at FROM wb_fullstats_state'))[0]
+        .last_success_at,
+    ).toBeNull();
+    now += 3600000;
+    await expect(
+      new WbPromotionClient(options).getFullstats(
+        [900001],
+        '2031-02-01',
+        '2031-02-01',
+      ),
+    ).rejects.toMatchObject({ code: 'WB_RATE_LIMIT' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    await db.query(
+      'UPDATE wb_fullstats_state SET last_success_at=NULL,retry_after_at=NULL',
+    );
+  }
+});
+it('abandoned run becomes interrupted, while the next run can succeed', async () => {
+  const [old] = await db.query(
+    "INSERT INTO sync_runs(entity,status) VALUES('products','running') RETURNING id",
+  );
+  await service.runProducts();
+  expect(
+    (
+      await db.query('SELECT status,reason,error FROM sync_runs WHERE id=$1', [
+        old.id,
+      ])
+    )[0],
+  ).toEqual({ status: 'interrupted', reason: 'process_restart', error: null });
+});
+it('migration reclassifies historical limit/restart failures and preserves successful counters', async () => {
+  const ids: string[] = [];
+  try {
+    await db.undoLastMigration();
+    const [success] = await db.query(
+      "INSERT INTO sync_runs(entity,status,started_at,finished_at,fetched,upserted,meta) VALUES('fullstats','success','2032-01-01T12:00:00Z','2032-01-01T12:00:00Z',17,21,'{\"requested\":true,\"mock\":false}') RETURNING id",
+    );
+    ids.push(success.id);
+    const [limit] = await db.query(
+      "INSERT INTO sync_runs(entity,status,started_at,error) VALUES('fullstats','failed','2032-01-01T12:30:00Z','Выдерживается лимит fullstats WB') RETURNING id",
+    );
+    ids.push(limit.id);
+    const [crash] = await db.query(
+      "INSERT INTO sync_runs(entity,status,error) VALUES('products','failed','Процесс завершился до окончания синхронизации') RETURNING id",
+    );
+    ids.push(crash.id);
+    await db.runMigrations();
+    expect(
+      (
+        await db.query(
+          'SELECT status,reason,error FROM sync_runs WHERE id=$1',
+          [limit.id],
+        )
+      )[0],
+    ).toEqual({ status: 'deferred', reason: 'rate_limit', error: null });
+    expect(
+      (
+        await db.query('SELECT status,reason FROM sync_runs WHERE id=$1', [
+          crash.id,
+        ])
+      )[0],
+    ).toEqual({ status: 'interrupted', reason: 'process_restart' });
+    expect(
+      (
+        await db.query('SELECT fetched,upserted FROM sync_runs WHERE id=$1', [
+          success.id,
+        ])
+      )[0],
+    ).toEqual({ fetched: 17, upserted: 21 });
+    await db.undoLastMigration();
+    await db.runMigrations();
+    expect(
+      (
+        await db.query('SELECT status FROM sync_runs WHERE id=$1', [limit.id])
+      )[0].status,
+    ).toBe('deferred');
+  } finally {
+    await db.runMigrations();
+    await db.query('DELETE FROM sync_runs WHERE id=ANY($1::uuid[])', [ids]);
+    await db.query(
+      'UPDATE wb_fullstats_state SET last_success_at=NULL,retry_after_at=NULL',
+    );
+  }
+});

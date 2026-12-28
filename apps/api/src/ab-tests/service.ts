@@ -698,17 +698,6 @@ export class AbService {
           }
         }
 
-        if (!this.promotion.mock) {
-          const [latest] = await em.query(
-            "SELECT max(at) AS at FROM (SELECT (meta->>'last_attempt')::timestamptz AS at FROM ab_tests UNION ALL SELECT started_at AS at FROM sync_runs WHERE entity='fullstats' AND meta->>'requested'='true') attempts",
-          );
-          if (
-            latest?.at &&
-            now.getTime() - new Date(latest.at).getTime() <
-              env.WB_FULLSTATS_COOLDOWN_SECONDS * 1000
-          )
-            return { skipped: 'Cooldown fullstats' };
-        }
         t.meta.last_attempt = now.toISOString();
         const stats = await this.promotion.getFullstats(
           [Number(t.wb_campaign_id)],

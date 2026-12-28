@@ -16,6 +16,12 @@ export const env = z
     WB_PROMOTION_TOKEN: z.string().optional(),
     MOCK_WB: z.enum(['true', 'false']).default('false'),
     WB_RATE_LIMIT_MS: z.coerce.number().int().min(0).max(3600000).default(200),
+    WB_FULLSTATS_COOLDOWN_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1440)
+      .optional(),
     WB_FULLSTATS_COOLDOWN_SECONDS: z.coerce
       .number()
       .int()
@@ -37,3 +43,9 @@ export const env = z
     CRON_ENABLED: z.enum(['true', 'false']).default('true'),
   })
   .parse(process.env);
+
+// Minutes take precedence; preserve the existing seconds setting for compatibility.
+export const fullstatsCooldownMs = () =>
+  env.WB_FULLSTATS_COOLDOWN_MINUTES !== undefined
+    ? env.WB_FULLSTATS_COOLDOWN_MINUTES * 60000
+    : env.WB_FULLSTATS_COOLDOWN_SECONDS * 1000;

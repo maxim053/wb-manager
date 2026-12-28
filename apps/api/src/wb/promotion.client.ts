@@ -1,6 +1,11 @@
 import { reserveWbRequest, deferWbRequest } from './gate';
 import { z } from 'zod';
-import { env } from '../env';
+import { env, fullstatsCooldownMs } from '../env';
+import {
+  fullstatsSucceeded,
+  fullstatsDeferred,
+  withFullstatsRequest,
+} from './fullstats-gate';
 import { ClientOptions } from './content.client';
 import { WbError, WbTransport } from './transport';
 import fullstats from './fixtures/fullstats.json';
@@ -39,33 +44,43 @@ const statsSchema = z.array(
 export class WbPromotionClient {
   readonly mock: boolean;
   private readonly transport: WbTransport;
+  private readonly clock: () => number;
+  private nextFullstats = 0;
   constructor(options: ClientOptions = {}) {
+    this.clock = options.now ?? Date.now;
     const token = options.token ?? env.WB_PROMOTION_TOKEN ?? '';
     this.mock = (options.mock ?? env.MOCK_WB === 'true') || !token.trim();
     this.transport = new WbTransport({
       baseUrl: 'https://advert-api.wildberries.ru',
       token,
       intervalMs: env.WB_RATE_LIMIT_MS,
-      fullstatsCooldownMs: env.WB_FULLSTATS_COOLDOWN_SECONDS * 1000,
+      fullstatsCooldownMs: 0, // Success-based gate below owns the fullstats window.
       mediaCooldownMs: env.WB_MEDIA_COOLDOWN_SECONDS * 1000,
       timeoutMs: env.WB_REQUEST_TIMEOUT_MS,
       beforeRequest: this.mock
         ? undefined
-        : async (path, group) => {
-            if (group === 'fullstats')
-              await reserveWbRequest(
-                'fullstats',
-                env.WB_FULLSTATS_COOLDOWN_SECONDS,
-              );
+        : async (path) => {
             if (path === '/api/advert/v3/adverts')
               await reserveWbRequest('campaign-details', 3600);
           },
       onRateLimit: this.mock
         ? undefined
         : async (path, group, until) => {
-            if (group === 'fullstats') await deferWbRequest('fullstats', until);
+            if (group === 'fullstats') {
+              this.nextFullstats = Math.max(this.nextFullstats, until);
+              await fullstatsDeferred(until);
+            }
             if (path === '/api/advert/v3/adverts')
               await deferWbRequest('campaign-details', until);
+          },
+      onSuccess: this.mock
+        ? undefined
+        : async (_path, group) => {
+            if (group === 'fullstats') {
+              const now = this.clock();
+              this.nextFullstats = now + fullstatsCooldownMs();
+              await fullstatsSucceeded(now);
+            }
           },
       ...options,
     });
@@ -141,11 +156,16 @@ export class WbPromotionClient {
       ? structuredClone(fullstats).filter((s) =>
           campaignIds.includes(s.advertId),
         )
-      : await this.transport.request(
-          'GET',
-          `/api/advert/v4/fullstats?${query}`,
-          undefined,
-          'fullstats',
+      : await withFullstatsRequest(
+          this.clock,
+          () => this.nextFullstats,
+          () =>
+            this.transport.request(
+              'GET',
+              `/api/advert/v4/fullstats?${query}`,
+              undefined,
+              'fullstats',
+            ),
         );
     const parsed = statsSchema.safeParse(
       this.mock ? data : normalizeFullstats(data),

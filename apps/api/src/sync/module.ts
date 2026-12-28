@@ -34,7 +34,7 @@ class SyncController {
       query,
     );
     return db.query(
-      'SELECT * FROM sync_runs WHERE ($1::text IS NULL OR entity::text=$1) ORDER BY started_at DESC LIMIT $2',
+      `SELECT r.*, (SELECT to_jsonb(s) FROM sync_runs s WHERE s.entity=r.entity AND s.status='success' ORDER BY s.started_at DESC,s.id DESC LIMIT 1) AS last_success FROM sync_runs r WHERE ($1::text IS NULL OR r.entity::text=$1) ORDER BY r.started_at DESC,r.id DESC LIMIT $2`,
       [q.entity ?? null, q.limit],
     );
   }

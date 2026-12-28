@@ -1,4 +1,5 @@
 'use client';
+import { syncWaiting, syncWaitLabel } from '../sync-state';
 import {
   useEffect,
   useRef,
@@ -151,6 +152,8 @@ export const labels: Record<string, string> = {
   pending: 'Ожидает загрузки',
   uploaded: 'Загружено',
   failed: 'Ошибка',
+  deferred: 'Отложено',
+  interrupted: 'Прервано при перезапуске',
   skipped: 'Только наблюдение',
   success: 'Успешно',
   prepare_a: 'Подготовка A',
@@ -376,7 +379,15 @@ export function Modal({
 export function SyncStatus({ run }: { run: any }) {
   return (
     <div className="sync-status">
-      <StatusBadge status={run?.status} />
+      {syncWaiting(run) ? (
+        <Badge tone="neutral">{syncWaitLabel(run)}</Badge>
+      ) : run?.status === 'interrupted' ? (
+        <Badge>Перезапуск сервиса · данные сохранены</Badge>
+      ) : ['deferred', 'skipped'].includes(run?.status) ? (
+        <Badge>Ожидание завершения другого сбора</Badge>
+      ) : (
+        <StatusBadge status={run?.status} />
+      )}
       <span>
         {run
           ? dateTime(run.finished_at || run.started_at)

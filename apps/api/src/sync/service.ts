@@ -5,6 +5,8 @@ import { WbContentClient, CardsFilter } from '../wb/content.client';
 import { WbPromotionClient } from '../wb/promotion.client';
 import { insertProductSql, productValues } from '../products/products';
 import { env } from '../env';
+import { WbError } from '../wb/transport';
+import { fullstatsNextAllowed } from '../wb/fullstats-gate';
 import { moscowDate } from '../ab-tests/rotation';
 export type Entity = 'products' | 'campaigns' | 'fullstats';
 @Injectable()
@@ -23,7 +25,7 @@ export class SyncService {
   runFullstats() {
     return this.run('fullstats');
   }
-  async run(entity: Entity) {
+  async run(entity: Entity, now = new Date()) {
     const q = db.createQueryRunner();
     await q.connect();
     const key = { products: 749220, campaigns: 749221, fullstats: 749222 }[
@@ -41,17 +43,18 @@ export class SyncService {
       if (!locked) throw new ConflictException('Синхронизация уже выполняется');
       // The session lock has no owner now: rows left by a crashed process can be closed safely.
       await q.query(
-        "UPDATE sync_runs SET status='failed',finished_at=now(),error='Процесс завершился до окончания синхронизации' WHERE entity=$1 AND status='running'",
+        "UPDATE sync_runs SET status='interrupted',reason='process_restart',finished_at=now(),error=NULL WHERE entity=$1 AND status='running'",
         [entity],
       );
       [run] = await q.query(
-        'INSERT INTO sync_runs(entity,meta) VALUES($1,$2) RETURNING *',
+        'INSERT INTO sync_runs(entity,meta,started_at) VALUES($1,$2,$3) RETURNING *',
         [
           entity,
           JSON.stringify({
             mock:
               entity === 'products' ? this.content.mock : this.promotion.mock,
           }),
+          now,
         ],
       );
       if (entity === 'products') {
@@ -151,24 +154,17 @@ export class SyncService {
         if (!statsLock)
           throw new ConflictException('Сбор статистики A/B уже выполняется');
         if (!this.promotion.mock) {
-          const [latest] = await q.query(
-            "SELECT max(at) AS at FROM (SELECT (meta->>'last_attempt')::timestamptz AS at FROM ab_tests UNION ALL SELECT started_at FROM sync_runs WHERE entity='fullstats' AND id<>$1 AND meta->>'requested'='true') s",
-            [run.id],
-          );
-          if (
-            latest?.at &&
-            Date.now() - new Date(latest.at).getTime() <
-              env.WB_FULLSTATS_COOLDOWN_SECONDS * 1000
-          )
-            throw new ConflictException('Выдерживается лимит fullstats WB');
+          const next = await fullstatsNextAllowed();
+          if (+now < next)
+            throw new WbError('WB_RATE_LIMIT', 'Ожидание лимита WB', 429, next);
         }
         const campaigns = await q.query(
           `SELECT c.* FROM campaigns c WHERE c.status='9'
           ORDER BY EXISTS(SELECT 1 FROM ab_tests t JOIN ab_plans p ON p.test_id=t.id WHERE t.campaign_id=c.id AND p.status IN ('scheduled','running')) DESC,
           (SELECT max(s.synced_at) FROM campaign_stats s WHERE s.campaign_id=c.id) ASC NULLS FIRST,c.wb_campaign_id LIMIT 50`,
         );
-        const to = moscowDate(new Date()),
-          from = moscowDate(new Date(Date.now() - 86400000));
+        const to = moscowDate(now),
+          from = moscowDate(new Date(+now - 86400000));
         const all = new Map<string, unknown>();
         for (let offset = 0; offset < campaigns.length; offset += 50) {
           await q.query(
@@ -213,16 +209,39 @@ export class SyncService {
     } catch (e) {
       if (q.isTransactionActive) await q.rollbackTransaction();
       if (!run) throw e;
-      this.logger.error(`Sync ${entity} failed (${run.id})`);
-      const message =
+      if (
+        (e instanceof WbError && e.code === 'WB_RATE_LIMIT') ||
         e instanceof ConflictException
-          ? e.message
-          : 'Источник WB недоступен или вернул некорректные данные. Проверьте токены и лимиты.';
+      ) {
+        const reason = e instanceof WbError ? 'rate_limit' : 'concurrent_run';
+        const next =
+          e instanceof WbError && e.retryAt ? new Date(e.retryAt) : null;
+        const [[deferred]] = await q.query(
+          "UPDATE sync_runs SET status='deferred',reason=$1,next_allowed_at=$2,finished_at=now(),error=NULL WHERE id=$3 RETURNING *",
+          [reason, next, run.id],
+        );
+        this.logger.log(`Sync ${entity} deferred (${reason})`);
+        return deferred;
+      }
+      this.logger.error(`Sync ${entity} failed (${run.id})`);
+      const upstream = e instanceof WbError;
+      const unavailable =
+        upstream && ['WB_UNAVAILABLE', 'WB_AUTH'].includes(e.code);
+      const message = upstream
+        ? e.message
+        : 'Не удалось завершить синхронизацию. Повторите позже.';
       const [[failed]] = await q.query(
-        "UPDATE sync_runs SET status='failed',finished_at=now(),fetched=$1,upserted=0,error=$2 WHERE id=$3 RETURNING *",
-        [fetched, message, run.id],
+        "UPDATE sync_runs SET status='failed',finished_at=now(),fetched=$1,upserted=0,error=$2,meta=COALESCE(meta,'{}'::jsonb)||$3::jsonb WHERE id=$4 RETURNING *",
+        [
+          fetched,
+          message,
+          JSON.stringify({
+            error_code: upstream ? e.code : 'INTERNAL_ERROR',
+            source_unavailable: unavailable,
+          }),
+          run.id,
+        ],
       );
-      if (e instanceof ConflictException) throw e;
       return failed;
     } finally {
       if (statsLock) await q.query('SELECT pg_advisory_unlock(749211)');
@@ -251,7 +270,7 @@ export class SyncService {
   @Cron('*/30 * * * *') async campaignsCron() {
     if (env.CRON_ENABLED === 'true') await this.safeRun('campaigns');
   }
-  @Cron('*/30 * * * *') async statsCron() {
+  @Cron('0 * * * *') async statsCron() {
     if (env.CRON_ENABLED === 'true') await this.safeRun('fullstats');
   }
   private async safeRun(entity: Entity) {

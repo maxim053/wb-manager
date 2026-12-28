@@ -10,6 +10,7 @@ import {
 } from './ui';
 import { useEffect, useState } from 'react';
 import { useAuth } from './auth';
+import { syncMetrics, syncStale, syncError } from './sync-state';
 export function SyncPanel({
   entity,
   onDone,
@@ -29,6 +30,7 @@ export function SyncPanel({
   async function load() {
     const r = await api<any[]>(`/sync/runs?entity=${entity}&limit=1`);
     setLast(r[0] ?? null);
+    setError('');
   }
   useEffect(() => {
     if (view) void load().catch((e) => setError(e.message));
@@ -47,16 +49,18 @@ export function SyncPanel({
     try {
       const r = await api<any>(`/sync/${entity}`, { method: 'POST' });
       setLast(r);
-      if (r.status === 'failed') setError(r.error);
+      await load();
       onDone?.();
     } catch (e) {
-      setError((e as Error).message);
       await load().catch(() => {});
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
   if (!view) return null;
+  const metrics = syncMetrics(last);
+  const failure = syncError(last);
   return (
     <Card className="sync-panel">
       <div className="title-row">
@@ -89,15 +93,15 @@ export function SyncPanel({
           <SyncStatus run={last} />
           {last && (
             <p>
-              Получено: {last.fetched ?? '—'} · Сохранено:{' '}
-              {last.upserted ?? '—'}
+              Получено: {metrics?.fetched ?? '—'} · Сохранено:{' '}
+              {metrics?.upserted ?? '—'}
+              {metrics &&
+                last.status !== 'success' &&
+                ' · последний успешный запуск'}
             </p>
           )}
-          {last?.status === 'failed' ? (
-            <ErrorState message="Источник недоступен. Проверьте подключение и повторите синхронизацию." />
-          ) : last &&
-            Date.now() - Date.parse(last.finished_at || last.started_at) >
-              86400000 ? (
+          {failure && <ErrorState message={failure} />}
+          {syncStale(last) ? (
             <p>
               <Badge tone="warning">Данные устарели</Badge> Более суток без
               обновления.

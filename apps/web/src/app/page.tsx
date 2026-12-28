@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Shell } from '../components/shell';
+import { syncError, syncStale } from '../components/sync-state';
 import { paths, useAuth } from '../components/auth';
 const descriptions: Record<string, string> = {
   products: 'Ассортимент, карточки и актуальные данные WB.',
@@ -73,7 +74,7 @@ export default function Home() {
               if (active)
                 setErrors((e) => [
                   ...e,
-                  'Источник недоступен: не удалось получить историю синхронизации.',
+                  'Не удалось получить историю синхронизации.',
                 ]);
             }),
         );
@@ -140,14 +141,8 @@ export default function Home() {
                   <div className="sync-row" key={key}>
                     <b>{title}</b>
                     <SyncStatus run={r} />
-                    {r?.status === 'failed' ? (
-                      <p className="error">
-                        Источник недоступен. Проверьте подключение и повторите
-                        синхронизацию.
-                      </p>
-                    ) : r &&
-                      Date.now() - Date.parse(r.finished_at || r.started_at) >
-                        86400000 ? (
+                    {syncError(r) && <p className="error">{syncError(r)}</p>}
+                    {syncStale(r) ? (
                       <p>
                         <Badge tone="warning">Данные устарели</Badge> Последнее
                         обновление более суток назад.

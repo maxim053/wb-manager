@@ -34,6 +34,7 @@ export interface TransportOptions {
   logger?: WbLogger;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  onSuccess?: (path: string, group: RequestGroup) => Promise<void>;
   beforeRequest?: (path: string, group: RequestGroup) => Promise<void>;
   onRateLimit?: (
     path: string,
@@ -152,6 +153,7 @@ export class WbTransport {
       });
       if (response.ok) {
         this.logger.log(record);
+        await this.options.onSuccess?.(url.pathname, group);
         try {
           return (await response.json()) as T;
         } catch {
