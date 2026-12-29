@@ -318,18 +318,27 @@ export default function NewTest() {
                                   );
                                 }}
                               >
-                                <AssetImage
-                                  src={
-                                    typeof p.photos?.[0] === 'string'
-                                      ? p.photos[0]
-                                      : p.photos?.[0]?.big
-                                  }
-                                  alt=""
-                                />
-                                <span>
-                                  <strong>{p.name || 'Без названия'}</strong>
-                                  <small>
-                                    WB {p.nm_id} ·{' '}
+                                <span className="ab-product-thumb">
+                                  <AssetImage
+                                    src={
+                                      typeof p.photos?.[0] === 'string'
+                                        ? p.photos[0]
+                                        : p.photos?.[0]?.big
+                                    }
+                                    alt=""
+                                  />
+                                </span>
+                                <span className="ab-product-copy">
+                                  <strong title={p.name || 'Без названия'}>
+                                    {p.name || 'Без названия'}
+                                  </strong>
+                                  <small>WB {p.nm_id}</small>
+                                  <small
+                                    className="ab-product-vendor"
+                                    title={
+                                      p.vendor_code || 'Без артикула продавца'
+                                    }
+                                  >
                                     {p.vendor_code || 'Без артикула продавца'}
                                   </small>
                                 </span>
